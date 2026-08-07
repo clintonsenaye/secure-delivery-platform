@@ -1,0 +1,16 @@
+
+[1m==> Reading the image from the live Deployment(B[m
+Not from Git, and not from the pipeline log. From the cluster.
+  466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:8b103a66def33426e14b01130793b620583aa73c3cc4440b80a0d0765055c70a
+
+[1m==> Verifying against the identity the policy requires(B[m
+  identity: https://github.com/clintonsenaye/secure-delivery-platform/.github/workflows/build-sign-attest.yml@refs/heads/main
+  issuer:   https://token.actions.githubusercontent.com
+
+
+Verification for 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:8b103a66def33426e14b01130793b620583aa73c3cc4440b80a0d0765055c70a --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+[32mSignature valid, and made by this repository's build workflow.(B[m
