@@ -325,7 +325,7 @@ ci-config: ## Print the GitHub repository variables and policy values to set
 	@echo "  No AWS access key, because the pipeline proves its identity instead"
 	@echo "  of presenting one. No signing key, because signing is keyless. No"
 	@echo "  App key, because the deploy pull request is opened with the run's own"
-	@echo "  GITHUB_TOKEN and a human closes and reopens it to start the gate."
+	@echo "  GITHUB_TOKEN and a person approves its check."
 	@echo "  That last one costs two clicks per deploy and it is why the"
 	@echo "  credential inventory in docs/security.md still has no"
 	@echo "  entry a human could copy."

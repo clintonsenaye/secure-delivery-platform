@@ -56,7 +56,8 @@ flowchart LR
 
 Two scanners do the checking. **Gitleaks** searches the full history for leaked
 passwords. **Trivy** looks for **vulnerabilities**, which are known weaknesses in
-software.
+software. The gate job also builds the app once as a test, so a change that breaks it
+cannot be merged.
 
 ## What the build job does
 
@@ -132,8 +133,8 @@ flowchart LR
     A["Pipeline opens<br/>pull request"] --> B["You approve<br/>the check"] --> C["Check passes"] --> D["You merge"] --> E["Cluster updates"]
 ```
 
-If no check appears, close the pull request and open it again. Do this within 30
-days, or the waiting check expires.
+Approve it within 30 days, or the waiting check expires. If that happens, run the
+pipeline again from the Actions tab.
 
 We could store a permanent key to automate this. For a few deployments a week, a
 couple of clicks is the better deal. [Decisions](decisions.md) explains more.

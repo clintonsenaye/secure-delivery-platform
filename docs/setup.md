@@ -70,7 +70,7 @@ permissions**.
 
 1. Merge a change to `main`, or start **build-sign-attest** from the Actions tab.
 2. When it finishes, open the new pull request named `deploy: demo-app ...`.
-3. Approve its waiting check, and let it pass. If there is none, close and reopen the pull request.
+3. Approve its waiting check, and let it pass.
 4. Merge it, then run `git pull`.
 
 ## 5. Start the local cluster

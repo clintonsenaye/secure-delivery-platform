@@ -1,7 +1,8 @@
 ---
 # Builds, scans and signs the demo app image, then proposes the new version.
 #
-# gate:   scans the code. Runs on every pull request. Has no cloud access.
+# gate:   scans the code and test-builds the app. Runs on every pull request.
+#         Has no cloud access.
 # build:  builds, scans and signs the image. Runs only on main.
 # deploy: opens a pull request with the new image digest.
 #
@@ -32,6 +33,11 @@ concurrency:
   group: build-sign-attest-${{ github.ref }}
   cancel-in-progress: false
 
+defaults:
+  run:
+    # Stop a step as soon as any command in it fails.
+    shell: bash
+
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
 
@@ -42,7 +48,7 @@ env:
   IMAGE_TAG_PREFIX: sha-
 
 jobs:
-  # Job 1: scan the code
+  # Job 1: scan the code, and check that the app builds
   gate:
     name: Secret and vulnerability gate
     runs-on: ubuntu-latest
@@ -64,7 +70,6 @@ jobs:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
-          set -euo pipefail
           url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl --fail --silent --show-error --location --retry 3 -o gitleaks.tar.gz "$url"
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict -
@@ -75,7 +80,6 @@ jobs:
 
       - name: Gitleaks secret scan over the whole history
         run: |
-          set -euo pipefail
           # --redact keeps any secret it finds out of the public log.
           gitleaks git . \
             --redact \
@@ -94,6 +98,14 @@ jobs:
           exit-code: '1'
           # Accepted findings are listed in this file, with reasons.
           trivyignores: .trivyignore.yaml
+
+      - name: Check the scripts
+        run: shellcheck scripts/*.sh
+
+      # On main, the build job does this instead.
+      - name: Check that the app builds
+        if: github.event_name == 'pull_request'
+        run: docker build app/src
 
   # Job 2: build, scan and sign the image
   build:
@@ -114,8 +126,11 @@ jobs:
     outputs:
       image: ${{ steps.meta.outputs.image }}
       digest: ${{ steps.build.outputs.digest }}
-      image_ref: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
       tag: ${{ steps.meta.outputs.tag }}
+
+    env:
+      # Sign without asking for confirmation.
+      COSIGN_YES: 'true'
 
     steps:
       - name: Checkout
@@ -137,17 +152,11 @@ jobs:
       - name: Work out the image reference
         id: meta
         run: |
-          set -euo pipefail
-          registry="${{ steps.ecr.outputs.registry }}"
-          image="${registry}/${ECR_REPOSITORY_NAME}"
-          tag="${IMAGE_TAG_PREFIX}$(git rev-parse --short=12 HEAD)"
-          built="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           {
-            echo "image=${image}"
-            echo "tag=${tag}"
-            echo "built=${built}"
+            echo "image=${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY_NAME}"
+            echo "tag=${IMAGE_TAG_PREFIX}$(git rev-parse --short=12 HEAD)"
+            echo "built=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
-          echo "Building ${image}:${tag}"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c  # v4.2.0
@@ -174,12 +183,16 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Every step below uses the digest. A tag can move. A digest cannot.
+      - name: Save the image reference
+        run: echo "IMAGE_REF=${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_ENV"
+
       # If this fails, the image is never signed or deployed.
       - name: Trivy scan of the pushed image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
           scan-type: image
-          image-ref: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          image-ref: ${{ env.IMAGE_REF }}
           severity: HIGH,CRITICAL
           exit-code: '1'
           # Ignore weaknesses that have no fix yet.
@@ -192,32 +205,17 @@ jobs:
       - name: Generate the CycloneDX SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610  # v0.24.0
         with:
-          image: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
+          image: ${{ env.IMAGE_REF }}
           format: cyclonedx-json
           output-file: sbom.cdx.json
           upload-artifact: false
           upload-release-assets: false
 
-      - name: Attach the SBOM as a cosign attestation
-        env:
-          COSIGN_YES: 'true'
-          IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # Attach the SBOM to the image and sign it.
-          cosign attest \
-            --type cyclonedx \
-            --predicate sbom.cdx.json \
-            "${IMAGE_REF}"
+      - name: Attach the SBOM and sign it
+        run: cosign attest --type cyclonedx --predicate sbom.cdx.json "$IMAGE_REF"
 
-      - name: Cosign keyless signature
-        env:
-          COSIGN_YES: 'true'
-          IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # Sign the digest, not the tag. A tag can move. A digest cannot.
-          cosign sign "${IMAGE_REF}"
+      - name: Sign the image
+        run: cosign sign "$IMAGE_REF"
 
       # Provenance records which code and workflow built the image.
       - name: Generate SLSA build provenance
@@ -229,62 +227,32 @@ jobs:
           push-to-registry: true
 
       # Check our own work, so mistakes show up here and not in the cluster.
-      - name: Verify the signature and attestations we just made
+      - name: Verify the signature, SBOM and provenance
         env:
-          IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-
-          identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/build-sign-attest.yml@${GITHUB_REF}"
+          signer="${GITHUB_REPOSITORY}/.github/workflows/build-sign-attest.yml"
+          identity="${GITHUB_SERVER_URL}/${signer}@${GITHUB_REF}"
           issuer="https://token.actions.githubusercontent.com"
 
-          echo "::group::Expected signing identity"
-          echo "  identity: ${identity}"
-          echo "  issuer:   ${issuer}"
-          echo "  image:    ${IMAGE_REF}"
-          echo "::endgroup::"
+          echo "Checking the signature"
+          cosign verify "$IMAGE_REF" \
+            --certificate-identity "$identity" \
+            --certificate-oidc-issuer "$issuer" > /dev/null
 
-          echo "==> Verifying the image signature"
-          cosign verify \
-            --certificate-identity="${identity}" \
-            --certificate-oidc-issuer="${issuer}" \
-            "${IMAGE_REF}" > /dev/null
-
-          echo "==> Verifying the SBOM attestation"
-          cosign verify-attestation \
+          echo "Checking the SBOM"
+          cosign verify-attestation "$IMAGE_REF" \
             --type cyclonedx \
-            --certificate-identity="${identity}" \
-            --certificate-oidc-issuer="${issuer}" \
-            "${IMAGE_REF}" > /dev/null
+            --certificate-identity "$identity" \
+            --certificate-oidc-issuer "$issuer" > /dev/null
 
-          echo "==> Verifying the SLSA build provenance"
+          echo "Checking the provenance"
           gh attestation verify "oci://${IMAGE_REF}" \
-            --repo "${GITHUB_REPOSITORY}" \
-            --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/build-sign-attest.yml"
-
-          echo "All three verified against the identity the cluster will require."
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$signer"
 
       - name: Summary
-        env:
-          IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
-        run: |
-          {
-            echo "### Signed image"
-            echo
-            echo '```'
-            echo "${IMAGE_REF}"
-            echo '```'
-            echo
-            echo "| | |"
-            echo "|---|---|"
-            echo "| tag | \`${{ steps.meta.outputs.tag }}\` |"
-            echo "| digest | \`${{ steps.build.outputs.digest }}\` |"
-            echo "| commit | \`${GITHUB_SHA}\` |"
-            echo "| signed by | \`${GITHUB_WORKFLOW_REF}\` |"
-            echo
-            echo "Deployed by digest. The tag is for humans and is referenced by nothing."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Built, signed and checked \`${IMAGE_REF}\`" >> "$GITHUB_STEP_SUMMARY"
 
   # Job 3: open a pull request with the new digest
   deploy:
@@ -303,289 +271,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: main
-          # Full history is needed to update the branch.
-          fetch-depth: 0
-          # Needed by the git push below.
-          persist-credentials: true
 
-      - name: Rewrite the deployment to the new digest
-        id: rewrite
-        env:
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.build.outputs.digest }}
-        run: |
-          set -euo pipefail
-          command -v yq >/dev/null || {
-            echo "yq is not on this runner image"; exit 1; }
-
-          manifest=platform/manifests/demo-app/deployment.yaml
-          ref="${IMAGE}@${DIGEST}"
-
-          # The image to run, and the two values the app shows at /version.
-          yq -i "
-            (.spec.template.spec.containers[] | select(.name == \"demo-app\") | .image) = \"${ref}\" |
-            (.spec.template.spec.containers[] | select(.name == \"demo-app\") | .env[] | select(.name == \"IMAGE_REF\")    | .value) = \"${ref}\" |
-            (.spec.template.spec.containers[] | select(.name == \"demo-app\") | .env[] | select(.name == \"IMAGE_DIGEST\") | .value) = \"${DIGEST}\"
-          " "$manifest"
-
-          echo "::group::Resulting image reference"
-          yq '.spec.template.spec.containers[0].image' "$manifest"
-          echo "::endgroup::"
-
-          # Stop if the image is not referenced by digest.
-          grep -q "@sha256:" "$manifest" || {
-            echo "deployment.yaml does not reference an image by digest. Refusing to commit."
-            exit 1
-          }
-
-          # Nothing changed, so there is nothing to deploy.
-          if git diff --quiet -- platform/manifests/; then
-            echo "Digest unchanged. Nothing to propose."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Reuse the open deploy pull request, if there is one.
-      - name: Find an open deploy pull request
-        id: find
-        if: steps.rewrite.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
-        run: |
-          set -euo pipefail
-          existing=$(gh pr list --state open --base main \
-            --json number,headRefName,url \
-            --jq '[.[] | select(.headRefName | startswith("deploy/"))][0] // empty')
-
-          if [ -n "$existing" ]; then
-            number=$(echo "$existing" | jq -r '.number')
-            branch=$(echo "$existing" | jq -r '.headRefName')
-            echo "Reusing open deploy pull request #${number} on ${branch}."
-            echo "number=${number}" >> "$GITHUB_OUTPUT"
-          else
-            branch="deploy/${TAG}"
-            echo "No open deploy pull request. Will create ${branch}."
-            echo "number=" >> "$GITHUB_OUTPUT"
-          fi
-          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
-
-      - name: Commit and push the deploy branch
-        if: steps.rewrite.outputs.changed == 'true'
-        env:
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.build.outputs.digest }}
-          TAG: ${{ needs.build.outputs.tag }}
-          BRANCH: ${{ steps.find.outputs.branch }}
-        run: |
-          set -euo pipefail
-
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git switch --create "$BRANCH"
-
-          body=$(printf '%s\n' \
-            "image:  ${IMAGE}@${DIGEST}" \
-            "source: ${GITHUB_SHA}" \
-            "run:    ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            "" \
-            "Deployed by digest, never by tag. Once merged, ArgoCD picks this up" \
-            "on its next reconciliation and Kyverno verifies the signature at" \
-            "admission before a pod is scheduled.")
-
-          git add platform/manifests/demo-app/deployment.yaml
-          git commit --message "deploy: demo-app ${TAG}" --message "${body}"
-
-          # Fetch the branch, so the push below can be compared with it.
-          git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
-
-          # Try again only if someone else pushed at the same time. Any other
-          # error stops the job.
-          attempt=1
-          max_attempts=3
-
-          while : ; do
-            if push_output=$(git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}" 2>&1); then
-              echo "$push_output"
-              echo "Pushed ${BRANCH} on attempt ${attempt}."
-              break
-            fi
-
-            echo "$push_output"
-
-            case "$push_output" in
-              *GH013*|*"protected branch"*|*"Protected branch update failed"*|*"Changes must be made through a pull request"*|*"required status check"*|*"review is required"*)
-                echo "::error title=Push refused by a repository rule::Branch protection rejected the push. This is terminal."
-                echo ""
-                echo "A ruleset refusal is not a race, and rebasing cannot resolve it."
-                echo "Not retrying."
-                echo ""
-                echo "This job pushes to a deploy/* branch and opens a pull request;"
-                echo "it never pushes to main. If a rule is refusing THAT push, the"
-                echo "ruleset covers more refs than intended. Check whether its"
-                echo "target pattern is something like ** rather than main, and"
-                echo "whether it excludes deploy/*."
-                exit 1
-                ;;
-
-              *"Authentication failed"*|*"could not read Username"*|*"remote: Permission"*|*"403 Forbidden"*)
-                echo "::error title=Push rejected on credentials::The token could not write to this repository. This is terminal."
-                echo ""
-                echo "The workflow permissions block above grants contents: write,"
-                echo "so a failure here usually means an organisation policy or a"
-                echo "ruleset overrides it for this ref."
-                exit 1
-                ;;
-
-              *"non-fast-forward"*|*"fetch first"*|*"stale info"*|*"cannot lock ref"*|*"failed to lock"*)
-                if [ "$attempt" -ge "$max_attempts" ]; then
-                  echo "::error title=Lost the race ${max_attempts} times::main kept moving underneath this run."
-                  echo "Re-run the job. This is genuinely transient."
-                  exit 1
-                fi
-                echo "Concurrent update detected. Rebasing onto main and retrying."
-                git fetch origin main
-                git rebase origin/main || {
-                  echo "::error title=Rebase failed::The digest rewrite conflicts with main."
-                  echo "That should be impossible for a single generated line, so"
-                  echo "something else is editing the image reference by hand."
-                  exit 1
-                }
-                git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
-                attempt=$((attempt + 1))
-                continue
-                ;;
-
-              *)
-                echo "::error title=Unrecognised push failure::Not retrying."
-                echo ""
-                echo "The output above is the whole of what git said. It was not"
-                echo "recognised as either a rule refusal or a race, and retrying"
-                echo "an unknown failure just produces the same message three"
-                echo "times. If this turns out to be transient, add its signature"
-                echo "to the race branch of the classifier in this file."
-                exit 1
-                ;;
-            esac
-          done
-
-      - name: Open or update the pull request
-        id: pr
-        if: steps.rewrite.outputs.changed == 'true'
+      - name: Open or update the deploy pull request
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE: ${{ needs.build.outputs.image }}
           DIGEST: ${{ needs.build.outputs.digest }}
           TAG: ${{ needs.build.outputs.tag }}
-          BRANCH: ${{ steps.find.outputs.branch }}
-          PR_NUMBER: ${{ steps.find.outputs.number }}
-        run: |
-          set -euo pipefail
-
-          title="deploy: demo-app ${TAG}"
-
-          body=$(printf '%s\n' \
-            "Records the digest of a signed image so ArgoCD deploys it." \
-            "" \
-            "| | |" \
-            "|---|---|" \
-            "| image | \`${IMAGE}@${DIGEST}\` |" \
-            "| tag | \`${TAG}\` |" \
-            "| digest | \`${DIGEST}\` |" \
-            "| source commit | ${GITHUB_SHA} |" \
-            "| build run | ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} |" \
-            "" \
-            "The image was scanned, signed with a keyless Cosign signature, and" \
-            "attested with a CycloneDX SBOM and SLSA build provenance. The build" \
-            "job verified all three against this repository's workflow identity" \
-            "before opening this pull request." \
-            "" \
-            "**Deployed by digest, never by tag.** On merge, ArgoCD reconciles" \
-            "within about 30 seconds and Kyverno verifies the signature at" \
-            "admission before a pod is scheduled. Verify independently with:" \
-            "" \
-            "\`\`\`bash" \
-            "make ci-config   # prints the certificate identity to paste below" \
-            "" \
-            "cosign verify \\" \
-            "  --certificate-identity=\"<identity from make ci-config>\" \\" \
-            "  --certificate-oidc-issuer=\"https://token.actions.githubusercontent.com\" \\" \
-            "  ${IMAGE}@${DIGEST}" \
-            "\`\`\`" \
-            "" \
-            "Opened automatically. It goes through review like any other change:" \
-            "the delivery automation follows the same branch protection rule a" \
-            "human does rather than being exempted from it. See" \
-            "docs/decisions.md.")
-
-          if [ -n "${PR_NUMBER}" ]; then
-            gh pr edit "${PR_NUMBER}" --title "${title}" --body "${body}"
-            url=$(gh pr view "${PR_NUMBER}" --json url --jq '.url')
-            echo "Updated pull request #${PR_NUMBER}: ${url}"
-            echo "action=updated" >> "$GITHUB_OUTPUT"
-          else
-            url=$(gh pr create --base main --head "${BRANCH}" \
-              --title "${title}" --body "${body}")
-            echo "Opened ${url}"
-            echo "action=opened" >> "$GITHUB_OUTPUT"
-          fi
-          echo "url=${url}" >> "$GITHUB_OUTPUT"
-
-      # GitHub holds the checks on this pull request until a person starts them.
-      - name: What to do next
-        if: steps.rewrite.outputs.changed == 'true'
-        env:
-          PR_URL: ${{ steps.pr.outputs.url }}
-        run: |
-          set -euo pipefail
-          {
-            echo "### Two clicks to finish this deploy"
-            echo
-            echo "**${PR_URL}**"
-            echo
-            echo "The **Secret and vulnerability gate** check has not started on"
-            echo "that pull request, and will not start on its own. GitHub does"
-            echo "not trigger workflows from events caused by \`GITHUB_TOKEN\`,"
-            echo "which is what opened it."
-            echo
-            echo "**Close the pull request, then reopen it.** The reopen event"
-            echo "comes from you rather than from the token, the gate runs, and"
-            echo "the pull request becomes mergeable. Review the diff and merge."
-            echo
-            echo "This is deliberate. The alternative was storing a GitHub App"
-            echo "private key so the automation could trigger its own checks."
-            echo "At this deploy volume, two clicks is a better trade than a"
-            echo "permanent stored credential in a project whose whole argument"
-            echo "is that stored credentials are the thing to design away."
-            echo "See \`docs/decisions.md\`."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          echo "::notice title=Close and reopen the pull request to run the gate::${PR_URL}"
-
-      - name: Summary
-        env:
-          IMAGE: ${{ needs.build.outputs.image }}
-          DIGEST: ${{ needs.build.outputs.digest }}
-        run: |
-          {
-            if [ "${{ steps.rewrite.outputs.changed }}" != "true" ]; then
-              echo "### No change"
-              echo
-              echo "The manifest already references \`${DIGEST}\`."
-              echo "Nothing to propose, and that is success rather than failure."
-            else
-              echo
-              echo "---"
-              echo
-              echo "Deploy pull request ${{ steps.pr.outputs.action }} for"
-              echo "\`${IMAGE}@${DIGEST}\`"
-              echo
-              echo "This pipeline does not deploy. It proposes a commit, a human"
-              echo "merges it, and the cluster pulls. **It holds no stored"
-              echo "credential of any kind**: no AWS access key, no signing key,"
-              echo "no App key, and a GITHUB_TOKEN that expires with this run and"
-              echo "cannot write to \`main\`."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: ./scripts/propose-deploy.sh
