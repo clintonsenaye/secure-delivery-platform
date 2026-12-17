@@ -57,7 +57,7 @@ spec:
         - name: demo-app
           # The pipeline updates this line. Always use a digest, never a tag, so
           # that the image that runs is the exact image that was signed.
-          image: 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:9d7543db4a4e8fad9d07e7c153006af1b79195324aa16f1e041bcab4946f3c68
+          image: 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:c88c252d37617a272d7342a904164868a2d563125fc4ab39c5642d627fc457fb
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -82,9 +82,9 @@ spec:
                   fieldPath: spec.nodeName
             # Updated by the pipeline and shown at /version.
             - name: IMAGE_REF
-              value: 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:9d7543db4a4e8fad9d07e7c153006af1b79195324aa16f1e041bcab4946f3c68
+              value: 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:c88c252d37617a272d7342a904164868a2d563125fc4ab39c5642d627fc457fb
             - name: IMAGE_DIGEST
-              value: "sha256:9d7543db4a4e8fad9d07e7c153006af1b79195324aa16f1e041bcab4946f3c68"
+              value: "sha256:c88c252d37617a272d7342a904164868a2d563125fc4ab39c5642d627fc457fb"
           securityContext:
             allowPrivilegeEscalation: false
             privileged: false
