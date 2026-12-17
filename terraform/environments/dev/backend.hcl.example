@@ -1,7 +1,0 @@
-# To create backend.hcl, run this from the project folder:
-# terraform -chdir=terraform/bootstrap output -raw backend_hcl > terraform/environments/dev/backend.hcl
-
-bucket       = "secure-delivery-tfstate-123456789012-eu-west-2"
-region       = "eu-west-2"
-encrypt      = true
-use_lockfile = true

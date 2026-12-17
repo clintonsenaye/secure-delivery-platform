@@ -18,9 +18,8 @@ terraform/bootstrap/terraform.tfstate.backup
 # the same provider versions. Modules use the version their environment picks.
 terraform/modules/**/.terraform.lock.hcl
 
-# Real values stay on your machine. Only the .example files are shared.
+# These stay on your machine. `make setup` creates them.
 *.tfvars
-!*.tfvars.example
 *.auto.tfvars
 backend.hcl
 

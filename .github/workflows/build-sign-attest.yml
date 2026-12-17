@@ -6,8 +6,8 @@
 # build:  builds, scans and signs the image. Runs only on main.
 # deploy: opens a pull request with the new image digest.
 #
-# Needs two repository variables: AWS_ROLE_ARN and AWS_REGION (optional). There
-# are no stored secrets. See docs/pipeline.md.
+# Needs two repository variables: AWS_ROLE_ARN and AWS_REGION (optional).
+# `make setup-github` sets them. There are no stored secrets. See docs/pipeline.md.
 
 name: build-sign-attest
 
@@ -100,7 +100,12 @@ jobs:
           trivyignores: .trivyignore.yaml
 
       - name: Check the scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck --external-sources scripts/*.sh
+
+      - name: Check that the files match settings.env
+        run: |
+          scripts/set-repository.sh
+          git diff --exit-code
 
       # On main, the build job does this instead.
       - name: Check that the app builds
@@ -275,6 +280,8 @@ jobs:
       - name: Open or update the deploy pull request
         env:
           GH_TOKEN: ${{ github.token }}
+          # In a fork, gh would otherwise use the original repository.
+          GH_REPO: ${{ github.repository }}
           IMAGE: ${{ needs.build.outputs.image }}
           DIGEST: ${{ needs.build.outputs.digest }}
           TAG: ${{ needs.build.outputs.tag }}
