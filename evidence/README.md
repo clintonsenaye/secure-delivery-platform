@@ -19,15 +19,12 @@ Proof that the platform has been built and tested. Unfamiliar word? See
 | [10](10-argocd-restores-deleted-app.txt) | ArgoCD restores the app after it is deleted |
 | [11](11-other-signer-refused.txt) | Kyverno refuses an image signed by someone else |
 | [12](12-full-pipeline-run.txt) | A full pipeline run: scanned, built, signed and checked |
+| [13](13-bad-change-undone.txt) | A bad change reaches the app, and is undone through Git |
 
 Files 01 to 06 were captured on 5 August 2026, 07 on 7 August 2026,
-and 08 to 12 on 17 December 2026.
+and 08 to 13 on 17 December 2026.
 
-## Still to capture
-
-Steps are in [Demonstrations](../docs/demonstrations.md).
-
-- A bad change undone through Git
+To repeat files 08 to 11 and 13 yourself, see [Demonstrations](../docs/demonstrations.md).
 
 ## What was hidden
 

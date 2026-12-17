@@ -1,0 +1,64 @@
+A bad change reaches the app, and is undone using Git alone.
+Captured 2026-12-17, 09:46 to 10:06 UTC, on a local kind cluster.
+
+Nobody ran a deploy command. Both changes were only merged on GitHub:
+
+  09:48:03  The bad change:  https://github.com/clintonsenaye/secure-delivery-platform/pull/46
+  10:05:29  The undo:        https://github.com/clintonsenaye/secure-delivery-platform/pull/47
+
+A script checked the cluster about once a second. Each line below is a change it
+saw: the commit ArgoCD was using, the greeting the app showed, and its pods.
+
+09:46:36 commit=4b6c0882 Synced Healthy
+            greeting=Chapter 3: signed, attested, and verified at admission
+            pods: demo-app-78cbb594dc-g9grr:1/1:Running demo-app-78cbb594dc-gghrk:1/1:Running
+09:48:16 commit=75843927 Synced Progressing
+            greeting=Chapter 3: signed, attested, and verified at admission
+            pods: demo-app-6f5c875bf7-72vkt:0/1:ContainerCreating demo-app-78cbb594dc-g9grr:1/1:Running demo-app-78cbb594dc-gghrk:1/1:Running
+09:48:19 commit=75843927 Synced Progressing
+            greeting=Chapter 3: signed, attested, and verified at admission
+            pods: demo-app-6f5c875bf7-72vkt:0/1:Running demo-app-78cbb594dc-g9grr:1/1:Running demo-app-78cbb594dc-gghrk:1/1:Running
+09:48:20 commit=75843927 Synced Progressing
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:0/1:ContainerCreating demo-app-78cbb594dc-g9grr:0/1:Completed demo-app-78cbb594dc-gghrk:1/1:Running
+09:48:21 commit=75843927 Synced Progressing
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:1/1:Running demo-app-78cbb594dc-gghrk:1/1:Terminating
+09:48:22 commit=75843927 Synced Healthy
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:1/1:Running
+10:06:15 commit=52ba5470 Synced Progressing
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:1/1:Running demo-app-78cbb594dc-8wzzt:0/1:ContainerCreating
+10:06:16 commit=52ba5470 Synced Progressing
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:1/1:Running demo-app-78cbb594dc-8wzzt:0/1:Running
+10:06:17 commit=52ba5470 Synced Progressing
+            greeting=Chapter 3: signed, attested, and verified at admission
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-6f5c875bf7-gqkll:0/1:Completed demo-app-78cbb594dc-8wzzt:1/1:Running demo-app-78cbb594dc-v88x5:0/1:ContainerCreating
+10:06:18 commit=52ba5470 Synced Progressing
+            greeting=BROKEN
+            pods: demo-app-6f5c875bf7-72vkt:1/1:Running demo-app-78cbb594dc-8wzzt:1/1:Running demo-app-78cbb594dc-v88x5:0/1:Running
+10:06:19 commit=52ba5470 Synced Healthy
+            greeting=Chapter 3: signed, attested, and verified at admission
+            pods: demo-app-78cbb594dc-8wzzt:1/1:Running demo-app-78cbb594dc-v88x5:1/1:Running
+
+Results:
+
+  Bad change merged 09:48:03, first seen in the app 09:48:20 (17 seconds)
+  Undo merged       10:05:29, on every pod          10:06:19 (50 seconds)
+
+For about two seconds during each change, old and new pods run together, so either
+greeting can appear. The app answered every time it was checked.
+
+The full history stays in Git:
+
+$ git log --oneline 4b6c088..52ba547
+52ba547 Merge pull request #47 from clintonsenaye/demo-undo-greeting
+ac95df1 revert: restore the greeting
+7584392 Merge pull request #46 from clintonsenaye/demo-bad-greeting
+92fae10 demo: break the greeting on purpose
+
+The files are exactly as they were before the bad change. This prints nothing:
+
+$ git diff 4b6c088 52ba547
