@@ -16,8 +16,8 @@ ENV_FOLDER   := terraform/environments/$(ENV)
 CLUSTER_NAME := secure-delivery
 KUBECTL      := kubectl --context kind-$(CLUSTER_NAME)
 
-.PHONY: help up down status argocd-up argocd-down argocd-status argocd-password argocd-ui demo-ui \
-        ci-config ecr-login check-policies kyverno-status supply-chain-status verify-running-image \
+.PHONY: help setup setup-github check-github up down status argocd-up argocd-down argocd-status argocd-password argocd-ui demo-ui \
+        ecr-login check-policies kyverno-status supply-chain-status verify-running-image \
         bootstrap init plan apply destroy kubeconfig cost \
         lint lint-tf lint-yaml lint-ansible lint-policies scan scan-checkov scan-trivy \
         fmt validate check-tools clean check-env check-cluster
@@ -26,6 +26,18 @@ help: ## List the commands
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | column -t -s '|'
 	@echo
 	@echo "Commands that use AWS need ENV=ci, ENV=dev or ENV=prod. The default is dev."
+
+# Make it yours
+
+setup: ## Apply settings.env to the project. Run once
+	@scripts/set-repository.sh
+	@scripts/create-private-files.sh
+
+setup-github: ## Set up the GitHub repository, after creating ci
+	@scripts/setup-github.sh
+
+check-github: ## Check that GitHub, AWS and the policies agree
+	@scripts/check-github.sh
 
 # Local cluster
 
@@ -82,9 +94,6 @@ argocd-down: check-cluster ## Remove ArgoCD and everything it installed. Needs C
 
 # Image signing and the guard
 
-ci-config: ## Show the values to copy into GitHub
-	@scripts/show-ci-config.sh
-
 ecr-login: check-cluster ## Renew the cluster's registry login, which lasts 12 hours
 	@scripts/ecr-login.sh
 
@@ -117,13 +126,13 @@ bootstrap: ## Create the bucket for Terraform's state. Run once
 
 init: check-env ## Prepare Terraform for ENV
 	@if [ ! -f $(ENV_FOLDER)/backend.hcl ]; then \
-	  echo "Missing $(ENV_FOLDER)/backend.hcl. See docs/setup.md."; exit 1; \
+	  echo "Missing $(ENV_FOLDER)/backend.hcl. To create it, run: make setup"; exit 1; \
 	fi
 	terraform -chdir=$(ENV_FOLDER) init -input=false -backend-config=backend.hcl
 
 plan: init ## Preview changes to ENV
 	@if [ ! -f $(ENV_FOLDER)/terraform.tfvars ]; then \
-	  echo "Missing $(ENV_FOLDER)/terraform.tfvars. See docs/setup.md."; exit 1; \
+	  echo "Missing $(ENV_FOLDER)/terraform.tfvars. To create it, run: make setup"; exit 1; \
 	fi
 	terraform -chdir=$(ENV_FOLDER) plan -input=false -out=tfplan
 

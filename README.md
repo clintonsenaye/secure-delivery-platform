@@ -107,5 +107,7 @@ platform/            everything the cluster installs for itself
 terraform/           the cloud resources, written as code
 ansible/             security settings for ordinary Linux servers
 kind/                the free local cluster
+scripts/             the longer commands that `make` runs
+settings.env         the three settings to change in your own copy
 docs/  evidence/     guides and proof
 ```

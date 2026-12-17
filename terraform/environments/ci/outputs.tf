@@ -1,22 +1,22 @@
-# `make ci-config` prints these values, ready to copy into GitHub.
+# `make setup-github` and `make check-github` use these values.
 
 output "aws_region" {
-  description = "AWS region. Copy to the GitHub variable AWS_REGION."
+  description = "AWS region. Becomes the GitHub variable AWS_REGION."
   value       = var.aws_region
 }
 
 output "owner" {
-  description = "The owner tag. Copy to the GitHub variable TF_OWNER."
+  description = "The owner tag. Becomes the GitHub variable TF_OWNER."
   value       = var.owner
 }
 
 output "gha_push_role_arn" {
-  description = "The role that can push images. Copy to the GitHub variable AWS_ROLE_ARN."
+  description = "The role that can push images. Becomes the GitHub variable AWS_ROLE_ARN."
   value       = module.github_oidc.push_role_arn
 }
 
 output "gha_plan_role_arn" {
-  description = "The read-only role. Copy to the GitHub variable AWS_PLAN_ROLE_ARN."
+  description = "The read-only role. Becomes the GitHub variable AWS_PLAN_ROLE_ARN."
   value       = module.github_oidc.plan_role_arn
 }
 

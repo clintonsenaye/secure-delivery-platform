@@ -68,8 +68,8 @@ spec:
                 # No signing key is stored. We check who signed, and when.
                 - keyless:
                     # Our exact workflow on main. Never use "*" here, because
-                    # then anyone on GitHub could sign. `make ci-config` prints
-                    # the correct value.
+                    # then anyone on GitHub could sign. `make setup` sets this
+                    # from settings.env.
                     subject: "https://github.com/clintonsenaye/secure-delivery-platform/.github/workflows/build-sign-attest.yml@refs/heads/main"
 
                     # Who confirmed the signer's identity. Always set this too.

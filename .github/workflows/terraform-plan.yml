@@ -3,7 +3,7 @@
 # never applies anything.
 #
 # Needs four repository variables: AWS_PLAN_ROLE_ARN, TF_STATE_BUCKET, TF_OWNER
-# and AWS_REGION (optional). `make ci-config` prints them.
+# and AWS_REGION (optional). `make setup-github` sets them.
 
 name: terraform-plan
 
@@ -145,6 +145,7 @@ jobs:
         id: plan
         env:
           # The same values as your own terraform.tfvars, so the preview is right.
+          TF_VAR_aws_region: ${{ env.AWS_REGION }}
           TF_VAR_owner: ${{ vars.TF_OWNER || 'github-actions' }}
           TF_VAR_github_repository: ${{ github.repository }}
           TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
