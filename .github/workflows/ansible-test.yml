@@ -40,7 +40,7 @@ jobs:
       - name: Install Ansible
         run: |
           pipx install ansible-core==2.17.14
-          pipx install ansible-lint==25.1.3
+          pipx inject --include-apps ansible-core ansible-lint==25.1.3
           ansible-galaxy collection install -r requirements.yml
           # The machine secures itself.
           printf '[hardened]\nlocalhost ansible_connection=local\n' > inventory/hosts.ini

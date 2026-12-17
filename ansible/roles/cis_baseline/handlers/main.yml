@@ -12,6 +12,7 @@
     name: auditd
     state: restarted
     use: service
+  when: not ansible_check_mode
 
 - name: Load audit rules
   ansible.builtin.command: augenrules --load

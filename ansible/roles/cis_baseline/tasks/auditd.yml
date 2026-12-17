@@ -26,6 +26,8 @@
     name: auditd
     state: started
     enabled: true
+  # In a preview, it may not be installed yet.
+  when: not ansible_check_mode
 
 # Takes effect the next time the server restarts.
 - name: Also record events from early in startup
