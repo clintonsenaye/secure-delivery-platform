@@ -14,8 +14,9 @@ tfplan
 terraform/bootstrap/terraform.tfstate
 terraform/bootstrap/terraform.tfstate.backup
 
-# Note: .terraform.lock.hcl is NOT ignored. It keeps provider versions the same
-# for everyone.
+# Keep the .terraform.lock.hcl file of each environment in Git, so everyone uses
+# the same provider versions. Modules use the version their environment picks.
+terraform/modules/**/.terraform.lock.hcl
 
 # Real values stay on your machine. Only the .example files are shared.
 *.tfvars

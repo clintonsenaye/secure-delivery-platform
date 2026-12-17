@@ -5,62 +5,28 @@ misconfigurations:
     paths:
       - "modules/cluster/main.tf"
     statement: >-
-      "Public cluster access is enabled." Accepted, with a compensating control.
-      The public endpoint stays on so kubectl works from a laptop without running
-      a bastion host or a VPN, which would add both cost and complexity to a
-      single operator project. It is NOT open: access is restricted to
-      var.public_access_cidrs, a required variable with no default, whose
-      validation rule hard rejects 0.0.0.0/0. An open Kubernetes API is not
-      configurable in this repository. The production answer is
-      endpoint_public_access = false, reached through a bastion or a site to site
-      VPN, and that choice is recorded in docs/decisions.md.
+      The cluster can be reached from the internet, so we can use kubectl from a
+      laptop. Only the addresses in public_access_cidrs can reach it, and
+      0.0.0.0/0 is refused.
 
   - id: AVD-AWS-0039
     paths:
       - "modules/cluster/main.tf"
     statement: >-
-      "Cluster does not have secret encryption enabled." Accepted for now, on
-      cost grounds. Envelope encryption of Kubernetes Secrets is implemented
-      behind var.kms_key_arn (see the dynamic encryption_config block) but is off
-      by default, because a customer managed KMS key costs roughly $1/month and
-      this chapter stores no Secrets worth protecting. This is turned on in
-      chapter 3, when signing keys and registry credentials enter the cluster.
-      etcd is already encrypted at rest by AWS with an AWS owned key; this
-      control protects against a different threat, namely someone who can read an
-      etcd snapshot but has no KMS grant.
+      Kubernetes Secrets are not encrypted with our own key. It costs about $1 a
+      month, and the cluster stores no important Secrets. AWS already encrypts
+      the disks.
 
   - id: AVD-AWS-0132
     paths:
       - "bootstrap/main.tf"
     statement: >-
-      "Bucket does not encrypt data with a customer managed key." Accepted on
-      cost grounds. The Terraform state bucket uses SSE-S3 (AES256), which is
-      free, rather than SSE-KMS, which adds per request charges on every state
-      read and write. SSE-KMS buys key rotation policy and cross account grants,
-      neither of which a single account project needs. The bucket also has
-      versioning, a full public access block and a bucket policy denying any non
-      TLS request, so the residual risk is narrow: it would require an attacker
-      who already has S3 read access to the bucket.
+      The state bucket uses free AWS encryption, not our own key. A key would
+      cost money for every read and write. The bucket also blocks public access.
 
   - id: AVD-AWS-0031
     paths:
       - "modules/registry/main.tf"
     statement: >-
-      "ECR images should be set to IMMUTABLE." A scanner limitation rather than a
-      risk acceptance, and worth reading in full because it looks like a retreat
-      from chapter 1's central claim. The ci registry is set to
-      IMMUTABLE_WITH_EXCLUSION, a value AWS added in July 2025 that Trivy does
-      not yet recognise, so the check sees "not IMMUTABLE" and assumes the worst
-      case. The single exclusion is the wildcard sha256-*, and it exists because
-      cosign stores signatures and attestations AS TAGS derived from the digest
-      they describe. Attaching a second attestation updates one of those tags,
-      which a fully immutable repository refuses, so signing fails outright. The
-      alternative was setting the whole repository to MUTABLE, which would throw
-      away the guarantee this project calls load bearing. The exclusion is safe
-      for a specific reason rather than as a convenience: a sha256-* tag is
-      already content addressed, so writing one can only change metadata attached
-      to one exact digest and can never repoint a name at different bytes, which
-      is the attack immutability exists to prevent. Every application tag remains
-      immutable, and the dev environment is untouched and still fully IMMUTABLE
-      because the exclusion list defaults to empty. Argued in full in
-      docs/pipeline.md.
+      Trivy does not know the setting IMMUTABLE_WITH_EXCLUSION. Image tags cannot
+      be reused. Only tags for signing data (sha256-*) can change.

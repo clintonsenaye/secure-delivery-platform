@@ -10,11 +10,11 @@ locals {
 
 # One bucket for all environments. Each has its own folder.
 resource "aws_s3_bucket" "state" {
-  #checkov:skip=CKV_AWS_18:Server access logging needs a second bucket and bills per request. Out of scope for a portfolio project; CloudTrail data events would be the production answer.
-  #checkov:skip=CKV_AWS_144:Cross-region replication doubles storage cost and is disproportionate for a single-account portfolio project. Versioning already covers accidental deletion.
-  #checkov:skip=CKV2_AWS_62:S3 event notifications are not needed; nothing consumes state change events yet.
-  #checkov:skip=CKV2_AWS_61:Lifecycle configuration is defined below in a separate resource, which Checkov does not always associate.
-  #checkov:skip=CKV_AWS_145:SSE-S3 (AES256) is used rather than SSE-KMS, deliberately. KMS would add per request charges on every state read and write and buys key rotation plus cross account access, neither of which a single account portfolio project needs. The bucket policy below already denies any non TLS request.
+  #checkov:skip=CKV_AWS_18:Access logs need a second bucket and cost money for every request.
+  #checkov:skip=CKV_AWS_144:A copy in another region doubles the cost. Old versions are already kept.
+  #checkov:skip=CKV2_AWS_62:Nothing needs to be told when a file changes.
+  #checkov:skip=CKV2_AWS_61:The cleanup rules are in a separate block below.
+  #checkov:skip=CKV_AWS_145:AWS already encrypts the files for free. Our own key would cost money for every request.
   bucket = local.bucket_name
 
   # Stop Terraform from deleting this bucket by mistake.
@@ -34,7 +34,7 @@ resource "aws_s3_bucket_versioning" "state" {
 
 # Encrypt the files.
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
-  #checkov:skip=CKV2_AWS_67:Customer managed KMS key rotation is not applicable; this bucket uses SSE-S3 by deliberate cost decision, documented in .trivyignore.yaml.
+  #checkov:skip=CKV2_AWS_67:We do not use our own encryption key here.
   bucket = aws_s3_bucket.state.id
 
   rule {

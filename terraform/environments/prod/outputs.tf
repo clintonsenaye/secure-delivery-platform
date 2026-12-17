@@ -1,19 +1,14 @@
 output "cluster_name" {
-  description = "EKS cluster name."
+  description = "Name of the cluster."
   value       = module.cluster.cluster_name
 }
 
 output "cluster_endpoint" {
-  description = "Kubernetes API endpoint."
+  description = "Web address of the cluster."
   value       = module.cluster.cluster_endpoint
 }
 
-output "oidc_provider_arn" {
-  description = "IAM OIDC provider ARN."
-  value       = module.cluster.oidc_provider_arn
-}
-
 output "ecr_repository_url" {
-  description = "Push and pull target for application images."
+  description = "Address of the registry, used to push and pull images."
   value       = module.registry.repository_url
 }

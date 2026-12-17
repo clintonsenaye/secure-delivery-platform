@@ -1,15 +1,15 @@
 output "state_bucket_name" {
-  description = "Name of the S3 state bucket. Copy this into each environment's backend.hcl."
+  description = "Name of the bucket that stores Terraform's state."
   value       = aws_s3_bucket.state.id
 }
 
 output "state_bucket_arn" {
-  description = "ARN of the S3 state bucket, for writing least privilege IAM policies later."
+  description = "AWS ID of the bucket. The ci environment needs it."
   value       = aws_s3_bucket.state.arn
 }
 
 output "backend_hcl" {
-  description = "Ready made backend config. Write this to terraform/environments/<env>/backend.hcl."
+  description = "Contents for each environment's backend.hcl file."
   value       = <<-EOT
     bucket       = "${aws_s3_bucket.state.id}"
     region       = "${var.aws_region}"

@@ -1,7 +1,7 @@
 # Creates the registry that stores our images.
 
-resource "aws_ecr_repository" "this" {
-  #checkov:skip=CKV_AWS_136:AES256 (SSE-S3 equivalent) is used rather than KMS, deliberately. KMS adds about $1/month plus per request charges and buys key rotation and cross account grants, neither of which this single account project needs. encryption_type is a variable, so switching is a value change.
+resource "aws_ecr_repository" "app" {
+  #checkov:skip=CKV_AWS_136:AWS already encrypts the images. Our own key would cost about $1 a month.
   name = var.repository_name
 
   # Image tags cannot be reused, so a tag always means the same image.
@@ -11,7 +11,7 @@ resource "aws_ecr_repository" "this" {
   # change, or signing fails. Each one belongs to a single digest, so this is
   # safe.
   dynamic "image_tag_mutability_exclusion_filter" {
-    for_each = var.image_tag_mutability_exclusion_filters
+    for_each = var.changeable_tags
 
     content {
       filter      = image_tag_mutability_exclusion_filter.value
@@ -21,12 +21,11 @@ resource "aws_ecr_repository" "this" {
 
   image_scanning_configuration {
     # Free scan of every new image
-    scan_on_push = var.scan_on_push
+    scan_on_push = true
   }
 
   encryption_configuration {
-    encryption_type = var.encryption_type
-    kms_key         = var.encryption_type == "KMS" ? var.kms_key_arn : null
+    encryption_type = "AES256"
   }
 
   # If false, refuse to delete the registry while it still holds images.
@@ -41,98 +40,71 @@ resource "aws_ecr_repository" "this" {
 # matters. Signatures have their own rule, so they are not counted as images.
 
 locals {
-  # Build the list first, then number the rules below.
-  lifecycle_rules_ordered = concat(
-    [
+  # Each image has up to three signature files.
+  max_signatures = var.max_images * 3
+}
+
+resource "aws_ecr_lifecycle_policy" "app" {
+  repository = aws_ecr_repository.app.name
+
+  policy = jsonencode({
+    rules = [
       {
-        description = "Expire untagged images after ${var.untagged_expiry_days} days"
+        rulePriority = 1
+        description  = "Expire untagged images after 14 days"
         selection = {
           tagStatus   = "untagged"
           countType   = "sinceImagePushed"
           countUnit   = "days"
-          countNumber = var.untagged_expiry_days
+          countNumber = 14
         }
+        action = { type = "expire" }
       },
-    ],
-
-    length(var.signature_tag_prefixes) == 0 ? [] : [
       {
-        description = "Keep the most recent ${var.max_signature_artefacts} cosign signature and attestation artefacts"
+        rulePriority = 2
+        description  = "Keep the most recent ${local.max_signatures} cosign signature and attestation artefacts"
         selection = {
           tagStatus     = "tagged"
-          tagPrefixList = var.signature_tag_prefixes
+          tagPrefixList = ["sha256-"]
           countType     = "imageCountMoreThan"
-          countNumber   = var.max_signature_artefacts
+          countNumber   = local.max_signatures
         }
+        action = { type = "expire" }
       },
-    ],
-
-    length(var.app_tag_prefixes) == 0 ? [] : [
       {
-        description = "Keep the most recent ${var.max_tagged_images} application images"
+        rulePriority = 3
+        description  = "Keep the most recent ${var.max_images} application images"
         selection = {
           tagStatus     = "tagged"
-          tagPrefixList = var.app_tag_prefixes
+          tagPrefixList = ["sha-"]
           countType     = "imageCountMoreThan"
-          countNumber   = var.max_tagged_images
+          countNumber   = var.max_images
         }
+        action = { type = "expire" }
       },
-    ],
-
-    # Must be last: limits anything the other rules did not match.
-    [
       {
-        description = "Catch-all cap on anything not matched above"
+        # Must be last: limits anything the other rules did not match.
+        rulePriority = 4
+        description  = "Catch-all cap on anything not matched above"
         selection = {
           tagStatus   = "any"
           countType   = "imageCountMoreThan"
-          countNumber = var.max_tagged_images + var.max_signature_artefacts
+          countNumber = var.max_images + local.max_signatures
         }
+        action = { type = "expire" }
       },
-    ],
-  )
-}
-
-resource "aws_ecr_lifecycle_policy" "this" {
-  repository = aws_ecr_repository.this.name
-
-  policy = jsonencode({
-    rules = [
-      for i, r in local.lifecycle_rules_ordered : {
-        rulePriority = i + 1
-        description  = r.description
-        selection    = r.selection
-        action       = { type = "expire" }
-      }
     ]
   })
 }
 
-# Optional: let other AWS accounts download images. They can never push.
+# These were renamed. Tells Terraform to keep them, not delete and recreate them.
 
-data "aws_iam_policy_document" "pull" {
-  count = length(var.pull_principal_arns) > 0 ? 1 : 0
-
-  statement {
-    sid    = "AllowPull"
-    effect = "Allow"
-
-    principals {
-      type        = "AWS"
-      identifiers = var.pull_principal_arns
-    }
-
-    actions = [
-      "ecr:GetDownloadUrlForLayer",
-      "ecr:BatchGetImage",
-      "ecr:BatchCheckLayerAvailability",
-    ]
-  }
+moved {
+  from = aws_ecr_repository.this
+  to   = aws_ecr_repository.app
 }
 
-resource "aws_ecr_repository_policy" "this" {
-  count = length(var.pull_principal_arns) > 0 ? 1 : 0
-
-  repository = aws_ecr_repository.this.name
-  policy     = data.aws_iam_policy_document.pull[0].json
+moved {
+  from = aws_ecr_lifecycle_policy.this
+  to   = aws_ecr_lifecycle_policy.app
 }

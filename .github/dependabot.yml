@@ -47,16 +47,13 @@ updates:
     labels:
       - dependencies
 
-  # Terraform providers and modules
+  # Terraform providers
   - package-ecosystem: terraform
     directories:
       - /terraform/environments/ci
       - /terraform/environments/dev
       - /terraform/environments/prod
-      - /terraform/modules/cluster
-      - /terraform/modules/github_oidc
-      - /terraform/modules/network
-      - /terraform/modules/registry
+      - /terraform/bootstrap
     schedule:
       interval: monthly
     open-pull-requests-limit: 3

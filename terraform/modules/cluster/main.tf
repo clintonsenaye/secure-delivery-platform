@@ -1,13 +1,7 @@
 # Creates a Kubernetes cluster on AWS (EKS), with its servers in a private
 # network.
 
-data "aws_partition" "current" {}
-
-locals {
-  policy_arn_prefix = "arn:${data.aws_partition.current.partition}:iam::aws:policy"
-}
-
-# Control plane IAM
+# Permissions for the cluster
 
 # The identity the cluster uses in AWS
 resource "aws_iam_role" "cluster" {
@@ -29,26 +23,26 @@ data "aws_iam_policy_document" "cluster_assume" {
 
 resource "aws_iam_role_policy_attachment" "cluster" {
   role       = aws_iam_role.cluster.name
-  policy_arn = "${local.policy_arn_prefix}/AmazonEKSClusterPolicy"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
 }
 
-# Control plane logging
+# Cluster logs
 
 # Create the log group first, so we control how long logs are kept.
 resource "aws_cloudwatch_log_group" "cluster" {
-  #checkov:skip=CKV_AWS_158:KMS encrypting this log group needs a chargeable customer managed key. CloudWatch already encrypts at rest with an AWS owned key.
-  #checkov:skip=CKV_AWS_338:One year of retention is a compliance requirement this project does not have, and audit logs are the highest volume stream EKS produces. Retention is a variable (7 days dev, 30 prod). The production answer is to ship these to S3 or a SIEM with lifecycle tiering, not to pay CloudWatch rates for twelve months.
+  #checkov:skip=CKV_AWS_158:AWS already encrypts these logs. Our own key would cost about $1 a month.
+  #checkov:skip=CKV_AWS_338:Keeping logs for a year costs too much for this project.
   name              = "/aws/eks/${var.cluster_name}/cluster"
   retention_in_days = var.log_retention_days
 }
 
 # The cluster
 
-resource "aws_eks_cluster" "this" {
-  #checkov:skip=CKV_AWS_39:The public endpoint stays enabled so kubectl works from a laptop without a bastion. It is locked to var.public_access_cidrs, which is a required variable with no default. See docs/decisions.md.
-  #checkov:skip=CKV_AWS_38:Checkov cannot resolve var.public_access_cidrs at scan time and assumes the worst case. The variable has a validation rule that hard rejects 0.0.0.0/0, so an open endpoint is impossible to configure in this repository. See modules/cluster/variables.tf.
-  #checkov:skip=CKV_AWS_37:api, audit and authenticator are enabled. controllerManager and scheduler are operational debugging streams rather than security ones, and they are the noisiest. enabled_cluster_log_types is a variable, so a compliance regime that requires all five is a value change.
-  #checkov:skip=CKV_AWS_58:Envelope encryption of Secrets is supported via var.kms_key_arn but is off by default, because a customer managed key costs about $1/month and this project has no Secrets worth protecting yet.
+resource "aws_eks_cluster" "main" {
+  #checkov:skip=CKV_AWS_39:The public endpoint lets us use kubectl from a laptop. Only the addresses in public_access_cidrs can reach it.
+  #checkov:skip=CKV_AWS_38:variables.tf refuses 0.0.0.0/0, so the cluster cannot be open to everyone.
+  #checkov:skip=CKV_AWS_37:The three security logs are on. The other two are only for debugging.
+  #checkov:skip=CKV_AWS_58:Our own encryption key costs about $1 a month, and the cluster stores no important Secrets.
   name     = var.cluster_name
   role_arn = aws_iam_role.cluster.arn
   version  = var.cluster_version
@@ -69,23 +63,11 @@ resource "aws_eks_cluster" "this" {
     authentication_mode = "API"
 
     # Whoever creates the cluster becomes an administrator.
-    bootstrap_cluster_creator_admin_permissions = var.bootstrap_creator_admin
+    bootstrap_cluster_creator_admin_permissions = true
   }
 
-  enabled_cluster_log_types = var.enabled_cluster_log_types
-
-  # Optional: encrypt Kubernetes Secrets with our own key. Costs about $1 a
-  # month.
-  dynamic "encryption_config" {
-    for_each = var.kms_key_arn == null ? [] : [1]
-
-    content {
-      provider {
-        key_arn = var.kms_key_arn
-      }
-      resources = ["secrets"]
-    }
-  }
+  # "audit" records who did what.
+  enabled_cluster_log_types = ["api", "audit", "authenticator"]
 
   tags = {
     Name = var.cluster_name
@@ -100,24 +82,17 @@ resource "aws_eks_cluster" "this" {
 
 # Lets pods use AWS without a stored key (IRSA)
 
-# Read the cluster's certificate, so AWS can recognise it.
-data "tls_certificate" "oidc" {
-  url = aws_eks_cluster.this.identity[0].oidc[0].issuer
-}
-
-resource "aws_iam_openid_connect_provider" "this" {
-  url = aws_eks_cluster.this.identity[0].oidc[0].issuer
+resource "aws_iam_openid_connect_provider" "cluster" {
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
 
   client_id_list = ["sts.amazonaws.com"]
-
-  thumbprint_list = [data.tls_certificate.oidc.certificates[0].sha1_fingerprint]
 
   tags = {
     Name = "${var.cluster_name}-oidc"
   }
 }
 
-# Node group IAM
+# Permissions for the servers
 
 # The identity each server uses in AWS
 resource "aws_iam_role" "node" {
@@ -140,33 +115,31 @@ data "aws_iam_policy_document" "node_assume" {
 # Lets servers join the cluster.
 resource "aws_iam_role_policy_attachment" "node_worker" {
   role       = aws_iam_role.node.name
-  policy_arn = "${local.policy_arn_prefix}/AmazonEKSWorkerNodePolicy"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
 }
 
 # Lets pods get an IP address.
 resource "aws_iam_role_policy_attachment" "node_cni" {
   role       = aws_iam_role.node.name
-  policy_arn = "${local.policy_arn_prefix}/AmazonEKS_CNI_Policy"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
 }
 
 # Lets servers download images without a password.
 resource "aws_iam_role_policy_attachment" "node_ecr" {
   role       = aws_iam_role.node.name
-  policy_arn = "${local.policy_arn_prefix}/AmazonEC2ContainerRegistryReadOnly"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
 }
 
-# Optional: connect to servers without SSH.
+# Lets us connect to servers without SSH.
 resource "aws_iam_role_policy_attachment" "node_ssm" {
-  count = var.enable_ssm_access ? 1 : 0
-
   role       = aws_iam_role.node.name
-  policy_arn = "${local.policy_arn_prefix}/AmazonSSMManagedInstanceCore"
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# Managed node group
+# The servers
 
-resource "aws_eks_node_group" "this" {
-  cluster_name    = aws_eks_cluster.this.name
+resource "aws_eks_node_group" "main" {
+  cluster_name    = aws_eks_cluster.main.name
   node_group_name = "${var.cluster_name}-ng"
   node_role_arn   = aws_iam_role.node.arn
 
@@ -178,7 +151,8 @@ resource "aws_eks_node_group" "this" {
   # SPOT is much cheaper, but AWS can take the server back.
   capacity_type = var.node_capacity_type
 
-  ami_type = var.node_ami_type
+  # Amazon Linux 2023
+  ami_type = "AL2023_x86_64_STANDARD"
 
   disk_size = var.node_disk_size
 
@@ -216,7 +190,7 @@ resource "aws_eks_node_group" "this" {
 
 # Gives pods their IP addresses.
 resource "aws_eks_addon" "vpc_cni" {
-  cluster_name = aws_eks_cluster.this.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "vpc-cni"
 
   # Take over the copy that EKS installs by default.
@@ -228,7 +202,7 @@ resource "aws_eks_addon" "vpc_cni" {
 
 # Handles network traffic to services.
 resource "aws_eks_addon" "kube_proxy" {
-  cluster_name = aws_eks_cluster.this.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "kube-proxy"
 
   resolve_conflicts_on_create = "OVERWRITE"
@@ -237,35 +211,11 @@ resource "aws_eks_addon" "kube_proxy" {
 
 # Name lookup inside the cluster. It needs a server to run on.
 resource "aws_eks_addon" "coredns" {
-  cluster_name = aws_eks_cluster.this.name
+  cluster_name = aws_eks_cluster.main.name
   addon_name   = "coredns"
 
   resolve_conflicts_on_create = "OVERWRITE"
   resolve_conflicts_on_update = "PRESERVE"
 
-  depends_on = [aws_eks_node_group.this]
-}
-
-# Extra cluster administrators
-
-resource "aws_eks_access_entry" "admin" {
-  for_each = toset(var.cluster_admin_principal_arns)
-
-  cluster_name  = aws_eks_cluster.this.name
-  principal_arn = each.value
-  type          = "STANDARD"
-}
-
-resource "aws_eks_access_policy_association" "admin" {
-  for_each = toset(var.cluster_admin_principal_arns)
-
-  cluster_name  = aws_eks_cluster.this.name
-  principal_arn = each.value
-  policy_arn    = "arn:${data.aws_partition.current.partition}:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
-
-  access_scope {
-    type = "cluster"
-  }
-
-  depends_on = [aws_eks_access_entry.admin]
+  depends_on = [aws_eks_node_group.main]
 }
