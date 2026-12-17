@@ -127,7 +127,7 @@ make destroy ENV=dev CONFIRM=yes
 | `not authorized to perform sts:AssumeRoleWithWebIdentity` | The repository name or ID does not match | Compare the two lines in `make ci-config` |
 | `GH013` | Something tried to change `main` directly | Use a pull request |
 | The deploy check never starts | It is waiting for a person | Approve it on the pull request page |
-| `NO ADMISSION POLICIES ARE INSTALLED` | The policies were rejected | `make lint-policies` |
+| `NOT READY` from `make check-policies` | The policies are missing or were rejected | `make lint-policies` |
 | `Repository not found` in ArgoCD | The repository is private | Make it public |
 
 ## Lost the bootstrap state file?

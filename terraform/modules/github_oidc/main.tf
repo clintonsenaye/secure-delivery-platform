@@ -2,8 +2,6 @@
 # repository and branch is asking, and AWS gives it short-lived access. See
 # docs/pipeline.md.
 
-data "aws_partition" "current" {}
-
 locals {
   oidc_issuer_host = "token.actions.githubusercontent.com"
   oidc_issuer_url  = "https://token.actions.githubusercontent.com"
