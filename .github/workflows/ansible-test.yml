@@ -39,8 +39,10 @@ jobs:
 
       - name: Install Ansible
         run: |
-          pipx install ansible-core==2.17.14
-          pipx inject --include-apps ansible-core ansible-lint==25.1.3
+          python3 -m venv "$HOME/ansible"
+          "$HOME/ansible/bin/pip" install ansible-core==2.17.14 ansible-lint==25.1.3
+          echo "$HOME/ansible/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/ansible/bin:$PATH"
           ansible-galaxy collection install -r requirements.yml
           # The machine secures itself.
           printf '[hardened]\nlocalhost ansible_connection=local\n' > inventory/hosts.ini

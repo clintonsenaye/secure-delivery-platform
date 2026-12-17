@@ -1,5 +1,6 @@
 ---
-# These run once at the end, and only if a setting changed.
+# These run once at the end, and only if a setting changed. In a preview, auditd
+# and unattended-upgrades may not be installed yet, so they are skipped.
 
 - name: Restart SSH
   ansible.builtin.service:
@@ -26,6 +27,7 @@
   ansible.builtin.service:
     name: unattended-upgrades
     state: restarted
+  when: not ansible_check_mode
 
 - name: Turn on account lockout
   ansible.builtin.command: pam-auth-update --enable faillock faillock_notify

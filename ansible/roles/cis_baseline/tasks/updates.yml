@@ -20,3 +20,5 @@
     name: unattended-upgrades
     state: started
     enabled: true
+  # In a preview, it may not be installed yet.
+  when: not ansible_check_mode
