@@ -2,85 +2,66 @@
 # The order matters. Allow SSH before turning the firewall on, or you will be
 # locked out.
 
-- name: Ensure ufw is installed
+- name: Install the firewall
   ansible.builtin.apt:
     name: ufw
-    state: present
 
-- name: Allow SSH before anything else
+- name: Allow SSH
   community.general.ufw:
     rule: allow
-    port: "{{ cis_ssh_port }}"
+    port: "22"
     proto: tcp
-    comment: "SSH - must always be present"
 
-- name: Allow the remaining required ports
+- name: Allow the other ports
   community.general.ufw:
     rule: allow
-    port: "{{ item.port }}"
-    proto: "{{ item.proto | default('tcp') }}"
-    comment: "{{ item.comment | default('managed by cis_baseline') }}"
-  loop: "{{ cis_ufw_allowed_rules }}"
-  loop_control:
-    label: "{{ item.port }}/{{ item.proto | default('tcp') }}"
+    port: "{{ item | string }}"
+    proto: tcp
+  loop: "{{ cis_baseline_allowed_ports }}"
 
 # Programs on the same machine need to talk to each other.
-- name: Allow loopback in
+- name: Allow local traffic
   community.general.ufw:
     rule: allow
-    direction: in
+    direction: "{{ item }}"
     interface: lo
+  loop: [in, out]
 
-- name: Allow loopback out
-  community.general.ufw:
-    rule: allow
-    direction: out
-    interface: lo
-
-# Block outside traffic that pretends to be local.
-- name: Deny spoofed loopback traffic from other interfaces
+- name: Block outside traffic that pretends to be local
   community.general.ufw:
     rule: deny
     direction: in
     from_ip: 127.0.0.0/8
 
-- name: Set default outgoing policy
+- name: Allow outgoing traffic
   community.general.ufw:
     direction: outgoing
-    policy: "{{ cis_ufw_default_outgoing }}"
+    policy: allow
 
-- name: Set default incoming policy to deny
+- name: Block all other incoming traffic
   community.general.ufw:
     direction: incoming
-    policy: "{{ cis_ufw_default_incoming }}"
+    policy: deny
 
-- name: Enable ufw logging
-  community.general.ufw:
-    logging: "{{ cis_ufw_logging }}"
-
-- name: Enable ufw
+- name: Turn on the firewall and its log
   community.general.ufw:
     state: enabled
+    logging: low
 
-- name: Ensure ufw starts on boot
+- name: Start the firewall after every restart
   ansible.builtin.service:
     name: ufw
-    enabled: true
     state: started
+    enabled: true
 
-# Check that SSH is allowed before going further.
-- name: Verify the SSH port is permitted in the active rule set
+- name: Read the firewall rules
   ansible.builtin.command: ufw status
-  register: cis_ufw_status
+  register: cis_baseline_firewall_status
   changed_when: false
-  check_mode: false
+  when: not ansible_check_mode
 
-- name: Assert SSH survived the firewall configuration
+- name: Check that SSH is still allowed
   ansible.builtin.assert:
-    that:
-      - cis_ssh_port | string in cis_ufw_status.stdout
-    fail_msg: >-
-      Port {{ cis_ssh_port }} is not present in the active ufw rule set. Do not
-      disconnect from this host until that is fixed.
-    success_msg: "Port {{ cis_ssh_port }} is permitted in the active ufw rule set."
+    that: "'22/tcp' in cis_baseline_firewall_status.stdout"
+    fail_msg: SSH is not allowed. Do not disconnect until this is fixed.
   when: not ansible_check_mode

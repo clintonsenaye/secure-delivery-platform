@@ -1,26 +1,28 @@
 ---
+# To run one part only, use its tag. Example:
+# ansible-playbook site.yml --tags ssh
 
-- name: Include SSH hardening
-  ansible.builtin.include_tasks: ssh.yml
-  when: cis_manage_ssh | bool
-  tags: [cis, ssh]
+- name: Secure SSH
+  ansible.builtin.import_tasks: ssh.yml
+  when: cis_baseline_manage_ssh
+  tags: ssh
 
-- name: Include firewall configuration
-  ansible.builtin.include_tasks: firewall.yml
-  when: cis_manage_firewall | bool
-  tags: [cis, firewall, ufw]
+- name: Set up the firewall
+  ansible.builtin.import_tasks: firewall.yml
+  when: cis_baseline_manage_firewall
+  tags: firewall
 
-- name: Include auditd configuration
-  ansible.builtin.include_tasks: auditd.yml
-  when: cis_manage_auditd | bool
-  tags: [cis, auditd, audit]
+- name: Set up the activity log
+  ansible.builtin.import_tasks: auditd.yml
+  when: cis_baseline_manage_auditd
+  tags: auditd
 
-- name: Include unattended upgrades
-  ansible.builtin.include_tasks: updates.yml
-  when: cis_manage_updates | bool
-  tags: [cis, updates, patching]
+- name: Set up automatic updates
+  ansible.builtin.import_tasks: updates.yml
+  when: cis_baseline_manage_updates
+  tags: updates
 
-- name: Include password policy
-  ansible.builtin.include_tasks: password_policy.yml
-  when: cis_manage_password_policy | bool
-  tags: [cis, passwords, pam]
+- name: Set the password rules
+  ansible.builtin.import_tasks: passwords.yml
+  when: cis_baseline_manage_passwords
+  tags: passwords

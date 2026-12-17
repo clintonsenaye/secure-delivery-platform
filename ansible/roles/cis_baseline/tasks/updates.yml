@@ -1,46 +1,24 @@
 ---
-# Installs security updates automatically.
-
-- name: Install unattended-upgrades and apt-listchanges
+- name: Install the automatic updater
   ansible.builtin.apt:
-    name:
-      - unattended-upgrades
-      - apt-listchanges
-    state: present
+    name: unattended-upgrades
 
-# Turn on the daily update timers.
-- name: Enable the periodic apt timers
-  ansible.builtin.template:
-    src: 20auto-upgrades.j2
-    dest: /etc/apt/apt.conf.d/20auto-upgrades
-    owner: root
-    group: root
+# `validate` tests each file before installing it.
+- name: Add the update settings
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/apt/apt.conf.d/{{ item }}
     mode: "0644"
+    validate: apt-config --config-file=%s dump
+  loop:
+    - 20auto-upgrades
+    - 50unattended-upgrades
+  notify: Restart automatic updates
 
-- name: Configure which updates are applied unattended
-  ansible.builtin.template:
-    src: 50unattended-upgrades.j2
-    dest: /etc/apt/apt.conf.d/50unattended-upgrades
-    owner: root
-    group: root
-    mode: "0644"
-  notify: Restart unattended-upgrades
-
-- name: Ensure the unattended-upgrades service is enabled
+- name: Start automatic updates, now and after every restart
   ansible.builtin.service:
     name: unattended-upgrades
     state: started
     enabled: true
-
-# Check that the settings file is valid.
-- name: Verify the unattended-upgrades configuration parses
-  ansible.builtin.command: unattended-upgrades --dry-run --debug
-  register: cis_unattended_check
-  changed_when: false
-  failed_when: cis_unattended_check.rc not in [0, 1]
-  check_mode: false
-
-- name: Report the unattended-upgrades dry run result
-  ansible.builtin.debug:
-    msg: "{{ cis_unattended_check.stdout_lines[-5:] | default(['no output']) }}"
-    verbosity: 1
+  # In a preview, it may not be installed yet.
+  when: not ansible_check_mode

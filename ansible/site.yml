@@ -4,27 +4,24 @@
 # Preview: ansible-playbook site.yml --check --diff
 # Apply:   ansible-playbook site.yml
 
-- name: Apply CIS Level 1 baseline to Ubuntu hosts
+- name: Secure the Ubuntu servers
   hosts: hardened
   become: true
 
   pre_tasks:
-    # Stop early if the server is not a supported version of Ubuntu.
-    - name: Assert the target is a supported Ubuntu release
+    - name: Stop if this is not Ubuntu 22.04 or newer
       ansible.builtin.assert:
         that:
           - ansible_facts['distribution'] == 'Ubuntu'
           - ansible_facts['distribution_major_version'] | int >= 22
-        fail_msg: >-
-          This role targets Ubuntu 22.04 or newer. Found
-          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
-        success_msg: "Target is {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}."
+        fail_msg: This role needs Ubuntu 22.04 or newer.
+      tags: always
 
-    - name: Refresh the apt cache if it is over an hour old
+    - name: Refresh the list of packages
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
-      changed_when: false
+      tags: always
 
   roles:
     - role: cis_baseline

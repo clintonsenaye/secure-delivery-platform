@@ -1,74 +1,60 @@
 ---
-# The settings go in their own file, so system updates do not remove them.
-
-- name: Ensure openssh-server is installed
+- name: Install the SSH server
   ansible.builtin.apt:
     name: openssh-server
-    state: present
 
-- name: Confirm sshd_config includes the drop in directory
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    line: "Include /etc/ssh/sshd_config.d/*.conf"
-    insertbefore: BOF
-    state: present
-    validate: /usr/sbin/sshd -t -f %s
-  notify: Restart sshd
-
-- name: Deploy the login banner
-  ansible.builtin.template:
-    src: issue.net.j2
-    dest: "{{ cis_ssh_banner_path }}"
-    owner: root
-    group: root
-    mode: "0644"
-
-# Important: `validate` tests the file before installing it. A mistake here
-# could lock you out.
-- name: Deploy SSH hardening drop in file
-  ansible.builtin.template:
-    src: 99-cis-hardening.conf.j2
-    dest: /etc/ssh/sshd_config.d/99-cis-hardening.conf
-    owner: root
-    group: root
-    mode: "0600"
-    validate: /usr/sbin/sshd -t -f %s
-  notify: Restart sshd
-
-- name: Lock down SSH host key permissions
-  ansible.builtin.file:
-    path: "{{ item }}"
-    owner: root
-    group: root
-    mode: "0600"
-  loop:
-    - /etc/ssh/ssh_host_rsa_key
-    - /etc/ssh/ssh_host_ecdsa_key
-    - /etc/ssh/ssh_host_ed25519_key
-  # A missing key type is not an error.
-  failed_when: false
-
-- name: Ensure sshd is enabled and running
+# Must be running before its settings can be tested.
+- name: Start SSH, now and after every restart
   ansible.builtin.service:
     name: ssh
     state: started
     enabled: true
 
-# Check that SSH is really using our settings.
-- name: Read the effective sshd configuration
-  ansible.builtin.command: sshd -T
-  register: cis_sshd_effective
-  changed_when: false
-  check_mode: false
+- name: Add the login warning message
+  ansible.builtin.copy:
+    src: issue.net
+    dest: /etc/issue.net
+    mode: "0644"
 
-- name: Assert root login and password authentication are actually disabled
+# SSH uses the first value it finds, and Ubuntu has its own files here. The name
+# starts with 01 so that our file is read first.
+#
+# Important: `validate` tests the file before installing it. A mistake here
+# could lock you out.
+- name: Add our SSH settings
+  ansible.builtin.template:
+    src: 01-cis-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/01-cis-hardening.conf
+    mode: "0600"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Restart SSH
+
+- name: Find the server's private keys
+  ansible.builtin.find:
+    paths: /etc/ssh
+    patterns: ssh_host_*_key
+  register: cis_baseline_host_keys
+
+- name: Let only root read the private keys
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ cis_baseline_host_keys.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Read the settings that SSH will use
+  ansible.builtin.command: sshd -T
+  register: cis_baseline_ssh_settings
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check that root login and passwords are off
   ansible.builtin.assert:
     that:
-      - "'permitrootlogin no' in cis_sshd_effective.stdout | lower"
-      - "'passwordauthentication no' in cis_sshd_effective.stdout | lower"
-    fail_msg: >-
-      sshd is not enforcing the expected settings. Another file in
-      /etc/ssh/sshd_config.d/ may be sorting before 99-cis-hardening.conf.
-    success_msg: "sshd is enforcing key only authentication with root login disabled."
-  # Skip in check mode, because nothing has been changed.
+      - "'permitrootlogin no' in cis_baseline_ssh_settings.stdout"
+      - "'passwordauthentication no' in cis_baseline_ssh_settings.stdout"
+    fail_msg: Another file in /etc/ssh/sshd_config.d/ is overriding our settings.
   when: not ansible_check_mode

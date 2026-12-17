@@ -1,86 +1,13 @@
 ---
 # Set any of these to false to skip that part.
-cis_manage_ssh: true
-cis_manage_firewall: true
-cis_manage_auditd: true
-cis_manage_updates: true
-cis_manage_password_policy: true
+cis_baseline_manage_ssh: true
+cis_baseline_manage_firewall: true
+cis_baseline_manage_auditd: true
+cis_baseline_manage_updates: true
+cis_baseline_manage_passwords: true
 
-# SSH
+# Who can log in with SSH. Empty means all users. Example: ["ubuntu"]
+cis_baseline_ssh_allowed_users: []
 
-# Nobody can log in as root directly.
-cis_ssh_permit_root_login: "no"
-
-# SSH keys only, no passwords
-cis_ssh_password_authentication: "no"
-cis_ssh_pubkey_authentication: "yes"
-cis_ssh_permit_empty_passwords: "no"
-
-cis_ssh_port: 22
-cis_ssh_x11_forwarding: "no"
-cis_ssh_max_auth_tries: 4
-cis_ssh_max_sessions: 10
-cis_ssh_login_grace_time: 60
-
-# Disconnect idle sessions after 15 minutes (300 seconds x 3).
-cis_ssh_client_alive_interval: 300
-cis_ssh_client_alive_count_max: 3
-
-# Empty means all users. Example: ["ubuntu"]
-cis_ssh_allow_users: []
-cis_ssh_allow_groups: []
-
-cis_ssh_banner_path: /etc/issue.net
-
-# Firewall (UFW)
-
-cis_ufw_default_incoming: deny
-cis_ufw_default_outgoing: allow
-cis_ufw_logging: "low"
-
-# SSH is always allowed. List any other ports here.
-cis_ufw_allowed_rules:
-  - { port: 80, proto: tcp, comment: "HTTP" }
-  - { port: 443, proto: tcp, comment: "HTTPS" }
-
-# auditd
-
-# When the log is full, replace the oldest file. See the role README.
-cis_auditd_max_log_file: 32
-cis_auditd_num_logs: 5
-cis_auditd_max_log_file_action: ROTATE
-cis_auditd_space_left_action: SYSLOG
-cis_auditd_admin_space_left_action: SUSPEND
-cis_auditd_disk_full_action: SYSLOG
-
-# Unattended upgrades
-
-cis_unattended_upgrades_enabled: true
-
-# Install security updates only.
-cis_unattended_security_only: true
-cis_unattended_remove_unused_dependencies: true
-
-# Off, so that a server never restarts unexpectedly.
-cis_unattended_automatic_reboot: false
-cis_unattended_automatic_reboot_time: "03:00"
-
-# Password policy
-
-cis_password_min_length: 14
-cis_password_dcredit: -1 # at least 1 digit
-cis_password_ucredit: -1 # at least 1 uppercase
-cis_password_lcredit: -1 # at least 1 lowercase
-cis_password_ocredit: -1 # at least 1 special character
-cis_password_retry: 3
-cis_password_remember: 5 # cannot reuse the last 5 passwords
-
-cis_password_max_days: 365
-cis_password_min_days: 1
-cis_password_warn_age: 7
-cis_password_inactive_days: 30
-
-# Lock an account after this many failed logins.
-cis_faillock_deny: 5
-cis_faillock_unlock_time: 900 # 15 minutes
-cis_faillock_root_unlock_time: 60
+# Ports to open in the firewall. SSH (port 22) is always open.
+cis_baseline_allowed_ports: [80, 443]

@@ -4,7 +4,3 @@ collections:
   # Used to manage the firewall
   - name: community.general
     version: ">=8.0.0"
-
-  # For system settings. Not used yet.
-  - name: ansible.posix
-    version: ">=1.5.0"
