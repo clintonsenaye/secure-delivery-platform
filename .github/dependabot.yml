@@ -61,3 +61,8 @@ updates:
       prefix: "terraform"
     labels:
       - dependencies
+    groups:
+      # One pull request, so every folder keeps the same version.
+      providers:
+        patterns:
+          - "*"
