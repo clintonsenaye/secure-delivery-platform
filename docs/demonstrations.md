@@ -62,7 +62,7 @@ Run `make demo-ui` in a third window. Then:
 1. Create a branch and change the value of `GREETING` in
    `platform/manifests/demo-app/deployment.yaml` to `BROKEN`.
 2. Open a pull request and choose **Squash and merge**.
-3. Wait. Do not run any deploy command. In about 30 seconds the cluster updates.
+3. Wait. Do not run any deploy command. Within about a minute the cluster updates.
 4. Refresh http://localhost:8082. If it stops responding, run `make demo-ui` again,
    because the old pod has gone.
 5. Undo it:
@@ -165,6 +165,6 @@ Nothing to clean up in the cluster: neither pod was created.
 
 ## Saving evidence
 
-Save results in `evidence/`, numbered from 13, and list them in
+Save results in `evidence/`, numbered from 14, and list them in
 [its README](../evidence/README.md). Before sharing a screenshot, check it for tokens,
 email addresses, your home internet address and unrelated browser tabs.
