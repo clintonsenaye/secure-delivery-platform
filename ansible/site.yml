@@ -15,11 +15,13 @@
           - ansible_facts['distribution'] == 'Ubuntu'
           - ansible_facts['distribution_major_version'] | int >= 22
         fail_msg: This role needs Ubuntu 22.04 or newer.
+      tags: always
 
     - name: Refresh the list of packages
       ansible.builtin.apt:
         update_cache: true
         cache_valid_time: 3600
+      tags: always
 
   roles:
     - role: cis_baseline

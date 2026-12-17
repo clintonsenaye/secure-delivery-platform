@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'ansible/**'
+      - 'scripts/check-server.sh'
       - '.github/workflows/ansible-test.yml'
   workflow_dispatch:
 
@@ -61,5 +62,8 @@ jobs:
           ansible-playbook site.yml | tee second-run.txt
           grep -q 'changed=0 ' second-run.txt
 
+      - name: Run one part by its tag
+        run: ansible-playbook site.yml --tags ssh | grep 'Check that root login'
+
       - name: Check that the protections work
-        run: sudo tests/check-server.sh
+        run: sudo ../scripts/check-server.sh
