@@ -49,6 +49,10 @@ configs:
     # Quieter logs. The default is info and is very chatty on a small cluster.
     application.namespaces: argocd
 
+    # Let Kubernetes work out the differences. Without this, default values
+    # that Kubernetes adds are reported as changes, and apps stay OutOfSync.
+    controller.diff.server.side: "true"
+
   cm:
     # LOCAL ONLY.
     #
@@ -89,6 +93,34 @@ configs:
     resource.compareoptions: |
       ignoreAggregatedRoles: true
       ignoreResourceStatusField: all
+
+    # Report the health of each app, so that ArgoCD waits for one app to be
+    # healthy before it starts the next. Without this, the demo app starts
+    # before the image guard is ready.
+    resource.customizations.health.argoproj.io_Application: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = "Waiting for the app to report its health"
+      if obj.status ~= nil and obj.status.health ~= nil and obj.status.health.status ~= nil then
+        hs.status = obj.status.health.status
+        hs.message = obj.status.health.message or ""
+      end
+      return hs
+
+    # A policy only counts as healthy once Kyverno says it is ready.
+    resource.customizations.health.kyverno.io_ClusterPolicy: |
+      hs = {}
+      hs.status = "Progressing"
+      hs.message = "Waiting for Kyverno to load the policy"
+      if obj.status ~= nil and obj.status.conditions ~= nil then
+        for _, condition in ipairs(obj.status.conditions) do
+          if condition.type == "Ready" and condition.status == "True" then
+            hs.status = "Healthy"
+            hs.message = "The policy is ready"
+          end
+        end
+      end
+      return hs
 
   # The chart generates a random admin password into a Secret at install time.
   # It is not set here, because a password committed to a public repository is
@@ -151,7 +183,7 @@ controller:
   replicas: 1
   resources:
     requests: {cpu: 50m, memory: 256Mi}
-    limits: {memory: 512Mi}
+    limits: {memory: 1Gi}
 
 repoServer:
   # Clones Git and renders manifests. This is the component that makes the

@@ -47,11 +47,6 @@ spec:
     repoURL: https://github.com/clintonsenaye/secure-delivery-platform.git
     targetRevision: main
     path: policies
-    directory:
-      # Flat directory, deliberately. Two policies do not need a hierarchy, and a
-      # flat list is what makes "here is everything this cluster refuses" a
-      # single `ls`.
-      recurse: false
 
   destination:
     server: https://kubernetes.default.svc
