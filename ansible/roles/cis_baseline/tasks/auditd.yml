@@ -1,68 +1,36 @@
 ---
-# Records important system events, such as who changed a file and when.
+# Records important events, such as who changed a file and when.
 
-- name: Install auditd and its rule tooling
+- name: Install the activity log
   ansible.builtin.apt:
     name:
       - auditd
       - audispd-plugins
-    state: present
 
-- name: Configure auditd log rotation and disk behaviour
-  ansible.builtin.template:
-    src: auditd.conf.j2
+- name: Set how much to keep
+  ansible.builtin.copy:
+    src: auditd.conf
     dest: /etc/audit/auditd.conf
-    owner: root
-    group: root
     mode: "0640"
-    validate: /bin/true
   notify: Restart auditd
 
-- name: Deploy CIS audit rules
-  ansible.builtin.template:
-    src: cis.rules.j2
+- name: Choose what to record
+  ansible.builtin.copy:
+    src: 50-cis.rules
     dest: /etc/audit/rules.d/50-cis.rules
-    owner: root
-    group: root
     mode: "0640"
-  notify: Restart auditd
-  register: cis_audit_rules
+  notify: Load audit rules
 
-- name: Recompile the audit rule set
-  ansible.builtin.command: augenrules --load
-  when:
-    - cis_audit_rules.changed
-    - not ansible_check_mode
-  changed_when: true
-  # Some kernels do not know every rule, which is not an error.
-  failed_when: false
-
-- name: Ensure auditd is enabled and running
+- name: Start the activity log, now and after every restart
   ansible.builtin.service:
     name: auditd
     state: started
     enabled: true
-    use: service
 
-# Also record events from before auditd starts.
-- name: Enable auditing for processes that start before auditd
-  ansible.builtin.replace:
-    path: /etc/default/grub
-    regexp: '^(GRUB_CMDLINE_LINUX=(?!.*\baudit=1\b)"[^"]*)"'
-    replace: '\1 audit=1"'
-  register: cis_grub_audit
-  notify: Restart auditd
-
-- name: Rebuild the grub configuration
-  ansible.builtin.command: update-grub
-  when:
-    - cis_grub_audit.changed
-    - not ansible_check_mode
-  changed_when: true
-
-- name: Report that a reboot is needed for boot time auditing
-  ansible.builtin.debug:
-    msg: >-
-      The grub command line was changed to enable audit=1. This takes effect on
-      the next reboot. The role does not reboot hosts by itself.
-  when: cis_grub_audit.changed
+# Takes effect the next time the server restarts.
+- name: Also record events from early in startup
+  ansible.builtin.copy:
+    src: 99-audit.cfg
+    dest: /etc/default/grub.d/99-audit.cfg
+    mode: "0644"
+  notify: Update the boot settings

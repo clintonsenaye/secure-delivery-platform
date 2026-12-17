@@ -1,13 +1,10 @@
 ---
-# A reload can miss new settings, so restart. Open sessions stay connected.
-- name: Restart sshd
+# These run once at the end, and only if a setting changed.
+
+- name: Restart SSH
   ansible.builtin.service:
     name: ssh
     state: restarted
-
-- name: Reload ufw
-  community.general.ufw:
-    state: reloaded
 
 # auditd can refuse systemctl restart, so use the service command.
 - name: Restart auditd
@@ -16,7 +13,19 @@
     state: restarted
     use: service
 
-- name: Restart unattended-upgrades
+- name: Load audit rules
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+
+- name: Update the boot settings
+  ansible.builtin.command: update-grub
+  changed_when: true
+
+- name: Restart automatic updates
   ansible.builtin.service:
     name: unattended-upgrades
     state: restarted
+
+- name: Turn on account lockout
+  ansible.builtin.command: pam-auth-update --enable faillock faillock_notify
+  changed_when: true

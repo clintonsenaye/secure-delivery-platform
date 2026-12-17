@@ -1,6 +1,3 @@
-{# Shown before authentication. Deliberately says nothing about the operating
-   system, version or hostname: a banner should not help an attacker fingerprint
-   the host. Its purpose is the legal notice, nothing more. #}
 ********************************************************************************
                             AUTHORISED ACCESS ONLY
 

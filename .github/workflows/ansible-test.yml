@@ -1,0 +1,63 @@
+---
+# Runs the Ansible role on real, throwaway Ubuntu machines, and checks that the
+# protections work.
+
+name: ansible-test
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ansible/**'
+      - '.github/workflows/ansible-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+
+    strategy:
+      # If one version fails, still test the other.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+
+    defaults:
+      run:
+        working-directory: ansible
+        # Stop a step as soon as any command in it fails.
+        shell: bash
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Install Ansible
+        run: |
+          pipx install ansible-core==2.17.14
+          pipx install ansible-lint==25.1.3
+          ansible-galaxy collection install -r requirements.yml
+          # The machine secures itself.
+          printf '[hardened]\nlocalhost ansible_connection=local\n' > inventory/hosts.ini
+
+      - name: Lint
+        run: ansible-lint site.yml roles/
+
+      - name: Preview
+        run: ansible-playbook site.yml --check --diff
+
+      - name: Apply
+        run: ansible-playbook site.yml
+
+      - name: Apply again, and expect no changes
+        run: |
+          ansible-playbook site.yml | tee second-run.txt
+          grep -q 'changed=0 ' second-run.txt
+
+      - name: Check that the protections work
+        run: sudo tests/check-server.sh

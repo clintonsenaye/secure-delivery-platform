@@ -3,10 +3,10 @@ galaxy_info:
   role_name: cis_baseline
   author: secure-delivery-platform
   description: >-
-    CIS Level 1 basics for Ubuntu: SSH hardening, UFW firewall, auditd,
-    unattended security upgrades and password policy.
+    CIS Level 1 basics for Ubuntu: SSH, firewall, activity log,
+    automatic security updates and password rules.
   license: MIT
-  min_ansible_version: "2.15"
+  min_ansible_version: "2.16"
   platforms:
     - name: Ubuntu
       versions:
