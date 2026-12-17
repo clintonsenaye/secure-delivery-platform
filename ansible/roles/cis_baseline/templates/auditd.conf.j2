@@ -18,7 +18,7 @@ max_log_file_action = {{ cis_auditd_max_log_file_action }}
 # grounds that unaudited operation is worse than no operation. That turns a full
 # disk into an outage, so this baseline rotates and warns instead, and reserves
 # the disruptive action for the genuinely critical threshold. This is a
-# deliberate deviation and is documented in docs/architecture.md.
+# deliberate deviation and is documented in the role README.
 space_left = 75
 space_left_action = {{ cis_auditd_space_left_action }}
 admin_space_left = 50

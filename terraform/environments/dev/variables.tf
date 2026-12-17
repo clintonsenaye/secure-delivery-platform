@@ -28,7 +28,7 @@ variable "vpc_cidr" {
 }
 
 variable "nat_gateway_count" {
-  description = "NAT gateways. 1 is the cheap default, 2 gives one per AZ. See docs/architecture.md."
+  description = "NAT gateways. 1 is the cheap default, 2 gives one per AZ. See docs/decisions.md."
   type        = number
   default     = 1
 }

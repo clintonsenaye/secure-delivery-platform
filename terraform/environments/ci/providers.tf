@@ -7,7 +7,7 @@ provider "aws" {
   # module: everything in it is meant to stay up, and everything in dev is meant
   # to be destroyed the same session.
   #
-  # See docs/architecture.md section 5 for why default_tags rather than per
+  # See docs/decisions.md for why default_tags rather than per
   # resource tags.
   default_tags {
     tags = {

@@ -64,8 +64,8 @@ locals {
   #
   #   repo:clintonsenaye/secure-delivery-platform
   #
-  # StringEquals does not match one against the other. See section 29 of
-  # docs/architecture.md for the diagnosis and for why the IDs are the stronger
+  # StringEquals does not match one against the other. See
+  # docs/pipeline.md for the diagnosis and for why the IDs are the stronger
   # thing to match on rather than merely the newer thing.
   repo_claim = "repo:${local.github_owner}@${var.github_owner_id}/${local.github_name}@${var.github_repository_id}"
 
@@ -190,7 +190,7 @@ data "aws_iam_policy_document" "push_assume" {
     #                        the old shape. Survives a rename of your repository
     #                        and, much worse, ALSO matches a completely different
     #                        repository that later takes the same name. See
-    #                        docs/architecture.md section 29.
+    #                        docs/pipeline.md.
     #   StringEquals, repo only, no ref
     #                        any branch, including one pushed by someone with
     #                        write access but no review rights.
@@ -199,7 +199,7 @@ data "aws_iam_policy_document" "push_assume" {
     # the strongest form available. The cost is that adding a branch or a tag
     # trigger is a Terraform change, which is the correct amount of friction for
     # widening a trust boundary, and that renaming the repository is also a
-    # Terraform change, which is discussed in section 29.
+    # Terraform change, which is discussed in docs/pipeline.md.
     condition {
       test     = "StringEquals"
       variable = "${local.oidc_issuer_host}:sub"
@@ -276,7 +276,7 @@ data "aws_iam_policy_document" "push" {
 # action and the scanner knows it. A suppression that suppresses nothing is
 # noise pretending to be diligence, and this repository's position is that a
 # suppression should be an argument rather than a habit. See
-# docs/architecture.md section 11.
+# docs/security.md.
 resource "aws_iam_policy" "push" {
   name        = "${var.name_prefix}-gha-ecr-push"
   description = "Push and read access to named ECR repositories. Deliberately grants nothing else: no EKS, no S3, no IAM."

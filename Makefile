@@ -192,7 +192,7 @@ kubeconfig: check-env ## Point kubectl at the EKS cluster for ENV
 #
 # The security argument, in one sentence: nothing outside this cluster holds a
 # credential that can write to it, because the cluster pulls from Git rather
-# than a pipeline pushing to the cluster. See docs/architecture.md section 17.
+# than a pipeline pushing to the cluster. See docs/security.md.
 ##############################################################################
 
 argocd-up: check-cluster ## Install ArgoCD and bootstrap the root app
@@ -357,8 +357,8 @@ argocd-down: check-cluster ## Remove ArgoCD and everything it manages. CONFIRM=y
 #
 # Almost all of this runs on kind and costs nothing. The only real AWS footprint
 # is ENV=ci, which is ECR plus an OIDC provider plus two IAM roles, at roughly a
-# penny a month and with no cluster involved. See docs/architecture.md
-# section 27 for exactly where that boundary falls and why it is drawn there.
+# penny a month and with no cluster involved. See docs/security.md
+# for exactly where that boundary falls and why it is drawn there.
 ##############################################################################
 
 ci-config: ## Print the GitHub repository variables and policy values to set
@@ -384,14 +384,14 @@ ci-config: ## Print the GitHub repository variables and policy values to set
 	@echo "  App key, because the deploy pull request is opened with the run's own"
 	@echo "  GITHUB_TOKEN and a human closes and reopens it to start the gate."
 	@echo "  That last one costs two clicks per deploy and it is why the"
-	@echo "  credential inventory in docs/architecture.md section 27 still has no"
+	@echo "  credential inventory in docs/security.md still has no"
 	@echo "  entry a human could copy."
 	@echo ""
 	@echo "$(BOLD)The OIDC subject claim the trust policies require$(RESET)"
 	@echo ""
 	@echo "  Since 15 July 2026 GitHub embeds the repository's permanent numeric"
 	@echo "  IDs in this claim. A policy built from names alone does not match,"
-	@echo "  and StringEquals refuses the request. See architecture.md section 29."
+	@echo "  and StringEquals refuses the request. See docs/pipeline.md."
 	@echo ""
 	@echo "  terraform says:"
 	@echo "    $$(cd $(CI_TF_DIR) && terraform output -raw repository_claim 2>/dev/null || echo '<apply first>')"
@@ -480,7 +480,7 @@ ecr-login: check-cluster ## Refresh the 12 hour ECR credential in the demo and k
 
 check-policies: check-cluster ## Fail loudly if the admission gate is not actually installed
 	@##########################################################################
-	@# THIS TARGET EXISTS BECAUSE OF A REAL INCIDENT. See architecture.md 31.
+	@# THIS TARGET EXISTS BECAUSE OF A REAL INCIDENT. See docs/decisions.md.
 	@#
 	@# Both ClusterPolicies were rejected by the API server for a schema error,
 	@# ArgoCD reported the application Missing, and the demo workload started
@@ -794,7 +794,7 @@ lint-yaml: ## yamllint over Ansible, kind, platform, policies and workflows
 lint-policies: ## Validate policies/ against the live Kyverno API (server-side dry run)
 	@echo "$(BOLD)==> kubectl apply --dry-run=server over $(POLICY_DIR)/$(RESET)"
 	@##########################################################################
-	@# THE CHECK THAT WOULD HAVE CAUGHT IT. See architecture.md section 31.
+	@# THE CHECK THAT WOULD HAVE CAUGHT IT. See docs/decisions.md.
 	@#
 	@# Both policies once shipped with `failureAction` one nesting level too
 	@# high. Offline schema validation passed, because the validator only

@@ -40,8 +40,8 @@ spec:
   # still reports green. An attacker who can disrupt the policy engine gets a
   # free pass and no alert. Fail is chosen, and the cost is stated plainly: while
   # Kyverno is down, deployments to this namespace stop. That is an availability
-  # risk this project accepts, and it is written up in docs/architecture.md
-  # section 28 rather than left for someone to discover during an incident.
+  # risk this project accepts, and it is written up in docs/security.md
+  # rather than left for someone to discover during an incident.
   failurePolicy: Fail
 
   # Verification means a round trip to ECR for the signature and to Rekor for the
@@ -78,7 +78,7 @@ spec:
               # mechanism, and it is the wrong scope for a real platform, where
               # the pattern is to enforce cluster wide and carve out the handful
               # of namespaces that genuinely cannot comply. Listed as a known gap
-              # in docs/architecture.md section 32.
+              # in docs/security.md.
               namespaces:
                 - demo
 
@@ -133,8 +133,7 @@ spec:
           # Credentials for reading the signature out of ECR.
           #
           # This is the one credential chapter 3 adds back to the cluster, and it
-          # exists only because this runs on kind. See docs/architecture.md
-          # section 27.
+          # exists only because this runs on kind. See docs/security.md.
           #
           # ON EKS this whole block becomes:
           #
@@ -173,7 +172,7 @@ spec:
                 # window.
                 #
                 # What replaces the key is an identity plus a timestamp. See
-                # docs/architecture.md section 25.
+                # docs/concepts.md.
                 - keyless:
                     # THE TRAP, TWO: a wildcard subject.
                     #
@@ -217,7 +216,7 @@ spec:
                     #
                     # It is also a hard availability dependency on a third party.
                     # Rekor unreachable plus failurePolicy: Fail means no
-                    # deployments. Named in docs/architecture.md section 28.
+                    # deployments. Named in docs/security.md.
                     rekor:
                       url: https://rekor.sigstore.dev
 
@@ -231,7 +230,7 @@ spec:
           #
           # and ArgoCD reports the application Missing while the workload it was
           # supposed to gate starts perfectly happily. That is exactly what
-          # happened, and docs/architecture.md section 31 is about why that
+          # happened, and docs/decisions.md is about why that
           # failure mode is worse than a policy that merely refuses everything.
           #
           # `failureAction` has lived here since Kyverno v1.13 at least; it has

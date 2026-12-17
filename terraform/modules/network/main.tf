@@ -127,7 +127,7 @@ resource "aws_subnet" "private" {
 #   1 = one shared NAT gateway. Cheapest. If its AZ fails, both AZs lose egress.
 #   2 = one per AZ. Textbook HA, doubles the hourly cost, removes cross AZ
 #       data transfer charges for egress traffic.
-# This is a deliberate cost decision, not a limitation. See docs/architecture.md.
+# This is a deliberate cost decision, not a limitation. See docs/decisions.md.
 ##############################################################################
 
 # A stable public IP for each NAT gateway. Allocated separately so it survives
