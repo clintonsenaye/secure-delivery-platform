@@ -852,7 +852,7 @@ scan-checkov: ## Checkov policy scan over terraform/
 	          --compact \
 	          --download-external-modules false; \
 	else \
-	  echo "$(AMBER)SKIPPED: checkov not installed.$(RESET)  pipx install checkov"; \
+	  echo "$(AMBER)SKIPPED: checkov not installed.$(RESET)  pipx install checkov==3.3.16"; \
 	fi
 
 scan-trivy: ## Trivy config scan over terraform/ and secret scan over the repo
