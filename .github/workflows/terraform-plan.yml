@@ -25,6 +25,11 @@ concurrency:
   group: terraform-plan-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    # Stop a step as soon as any command in it fails.
+    shell: bash
+
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
   TF_IN_AUTOMATION: 'true'
@@ -57,26 +62,23 @@ jobs:
 
       - name: terraform validate, every module and environment
         run: |
-          set -euo pipefail
-          for d in terraform/modules/* terraform/environments/* terraform/bootstrap; do
-            [ -f "$d/versions.tf" ] || continue
-            echo "==> $d"
+          for folder in terraform/modules/* terraform/environments/* terraform/bootstrap; do
+            [ -f "$folder/versions.tf" ] || continue
+            echo "Checking $folder"
             # Validate without connecting to the stored state.
-            terraform -chdir="$d" init -backend=false -input=false > /dev/null
-            terraform -chdir="$d" validate
+            terraform -chdir="$folder" init -backend=false -input=false > /dev/null
+            terraform -chdir="$folder" validate
           done
 
       - name: yamllint
         run: |
-          set -euo pipefail
-          pipx install yamllint >/dev/null 2>&1 || pip install --quiet yamllint
+          pipx install yamllint==1.38.0
           yamllint -c .yamllint.yml ansible/ kind/ platform/ policies/ .github/
 
       - name: Checkov
         run: |
-          set -euo pipefail
           # Fixed version, so a new Checkov release cannot break the build.
-          pipx install checkov==3.3.16 >/dev/null 2>&1 || pip install --quiet checkov==3.3.16
+          pipx install checkov==3.3.16
           # Accepted findings are marked in the code with checkov:skip and a
           # reason.
           checkov --directory terraform/ \
@@ -105,8 +107,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      # Lets the job post the plan on the pull request.
-      pull-requests: write
 
     strategy:
       # If one environment fails, still check the others.
@@ -135,7 +135,6 @@ jobs:
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
-          set -euo pipefail
           # The bucket name is not in Git, so it is passed in here.
           terraform -chdir="terraform/environments/${{ matrix.env }}" init \
             -input=false \
@@ -155,7 +154,6 @@ jobs:
           TF_VAR_github_owner_id: ${{ github.repository_owner_id }}
           TF_VAR_github_repository_id: ${{ github.repository_id }}
         run: |
-          set -euo pipefail
           # Stop if either ID is missing.
           if [ "${{ matrix.env }}" = "ci" ]; then
             : "${TF_VAR_github_owner_id:?github.repository_owner_id was empty}"
@@ -164,49 +162,24 @@ jobs:
 
           # The role is read-only, so it cannot take the state lock. Exit code 2
           # means "changes found", which is not an error.
-          set +e
+          exit_code=0
           terraform -chdir="terraform/environments/${{ matrix.env }}" plan \
-            -input=false -lock=false -no-color -detailed-exitcode \
-            > plan.txt 2>&1
-          code=$?
-          set -e
+            -lock=false -no-color -detailed-exitcode > plan.txt 2>&1 || exit_code=$?
 
-          echo "::group::terraform plan (${{ matrix.env }})"
           cat plan.txt
-          echo "::endgroup::"
-
-          if [ "$code" -eq 1 ]; then
-            echo "Plan failed for ${{ matrix.env }}."
+          if [ "$exit_code" -eq 1 ]; then
+            echo "::error::The plan for ${{ matrix.env }} failed."
             exit 1
           fi
 
           {
-            echo "### terraform plan: ${{ matrix.env }}"
-            echo
-            if [ "$code" -eq 0 ]; then
-              echo "No changes. Infrastructure matches the configuration."
-            else
-              echo "Changes present."
-            fi
-            echo
-            echo '<details><summary>Plan output</summary>'
-            echo
+            echo "### Terraform plan: ${{ matrix.env }}"
             echo '```terraform'
-            # Shortened, because GitHub limits the size of a comment.
+            # Shortened, because GitHub limits the size of a summary.
             tail -c 60000 plan.txt
             echo '```'
-            echo
-            echo '</details>'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Note that prod is plan only
+      - name: Note that prod is never created
         if: matrix.env == 'prod'
-        run: |
-          {
-            echo
-            echo "> prod is **never applied**. \`make apply ENV=prod\` refuses,"
-            echo "> enforced in the Makefile rather than left to discipline."
-            echo "> This plan exists so production sizing is continuously"
-            echo "> verified without paying roughly \$185/month for an idle"
-            echo "> cluster. See docs/decisions.md."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: echo "prod is only previewed, never created. See docs/decisions.md." >> "$GITHUB_STEP_SUMMARY"
