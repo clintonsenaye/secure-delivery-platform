@@ -66,7 +66,7 @@ spec:
           env:
             # Change this in the undo demo. See docs/demonstrations.md.
             - name: GREETING
-              value: "BROKEN"
+              value: "Chapter 3: signed, attested, and verified at admission"
             # Tell the app which pod and node it is running on.
             - name: POD_NAME
               valueFrom:
