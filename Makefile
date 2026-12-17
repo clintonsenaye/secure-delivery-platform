@@ -247,6 +247,8 @@ argocd-up: check-cluster ## Install ArgoCD and bootstrap the root app
 	    echo "$(AMBER)Timed out. Check 'make argocd-status', then run 'make ecr-login' by hand.$(RESET)"; \
 	  fi; \
 	done
+	@# The demo app starts last, so create its namespace now to hold the ECR login.
+	@$(KUBECTL) apply -f platform/manifests/demo-app/namespace.yaml
 	@$(MAKE) --no-print-directory ecr-login || \
 	  echo "$(AMBER)ECR login skipped. Run 'make ecr-login' once AWS credentials are available.$(RESET)"
 	@echo ""
@@ -260,6 +262,7 @@ argocd-up: check-cluster ## Install ArgoCD and bootstrap the root app
 	   if [ "$$found" -ge "$$expected" ]; then break; fi; \
 	   sleep 5; \
 	 done
+	@$(KUBECTL) wait --for=condition=Ready clusterpolicy --all --timeout=180s || true
 	@$(MAKE) --no-print-directory check-policies || { \
 	  echo ""; \
 	  echo "$(RED)Refusing to report success.$(RESET) ArgoCD may say Synced and Healthy"; \
@@ -575,7 +578,7 @@ verify-running-image: check-cluster ## Verify the signature of the image the clu
 	 esac; \
 	 identity="$$(cd $(CI_TF_DIR) && terraform output -raw cosign_certificate_identity 2>/dev/null || true)"; \
 	 if [ -z "$$identity" ]; then \
-	   identity="$$(grep -h -m1 'subject:' $(POLICY_DIR)/require-signed-images.yaml | sed 's/.*subject: *"\(.*\)"/\1/')"; \
+	   identity="$$(grep -h -m1 'subject: "https' $(POLICY_DIR)/require-signed-images.yaml | sed 's/.*subject: *"\(.*\)"/\1/')"; \
 	   echo "  (identity taken from the policy file, not from Terraform)"; \
 	 fi; \
 	 echo ""; \
