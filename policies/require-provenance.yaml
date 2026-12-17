@@ -67,22 +67,16 @@ spec:
         # "*" rather than a registry pattern, for the reason set out at length in
         # require-signed-images.yaml: a narrow imageReferences pattern does not
         # mean "check our images", it means "admit everything else unchecked".
-        - imageReferences:
+        # The pipeline stores its proof in the Sigstore bundle format. Without
+        # this line Kyverno looks for the older Cosign format, finds nothing,
+        # and refuses every image, including the signed ones.
+        - type: SigstoreBundle
+          imageReferences:
             - "*"
 
           required: true
           verifyDigest: true
           mutateDigest: true
-
-          # The GitHub attestation is stored beside the image using the OCI 1.1
-          # referrers API rather than as a cosign style .sig tag.
-          #
-          # THIS IS THE FIDDLIEST INTEROPERABILITY POINT IN THE CHAPTER, and it
-          # is the first thing to flip if provenance verification fails while the
-          # signature policy passes. Registries that do not implement the
-          # Referrers API fall back to a tag schema, and Kyverno has to be told
-          # which convention to look for.
-          cosignOCI11: true
 
           # Same 12 hour ECR token as the signature policy. See that file, and
           # docs/architecture.md section 27, for why this row exists on kind and

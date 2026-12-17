@@ -102,7 +102,11 @@ spec:
         # genuine exception ever arrives, for example a sidecar from a vendor,
         # skipImageReferences is where it goes, as an explicit, reviewable,
         # single line entry rather than as a hole in the match pattern.
-        - imageReferences:
+        # The pipeline stores its proof in the Sigstore bundle format. Without
+        # this line Kyverno looks for the older Cosign format, finds nothing,
+        # and refuses every image, including the signed ones.
+        - type: SigstoreBundle
+          imageReferences:
             - "*"
 
           # required: true means a MISSING signature is a failure.

@@ -113,7 +113,8 @@ jobs:
       - name: Checkov
         run: |
           set -euo pipefail
-          pipx install checkov >/dev/null 2>&1 || pip install --quiet checkov
+          # Fixed version, so a new Checkov release cannot break the build.
+          pipx install checkov==3.3.16 >/dev/null 2>&1 || pip install --quiet checkov==3.3.16
           # Suppressions live inline as #checkov:skip comments carrying a written
           # reason, so a suppression is a documented argument rather than a
           # silent exclusion. See docs/architecture.md section 11.
