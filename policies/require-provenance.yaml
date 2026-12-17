@@ -1,33 +1,6 @@
 ---
-##############################################################################
-# require-provenance
-#
-# The second half of the gate. Where require-signed-images.yaml asks WHO signed
-# this, this file asks WHAT was built, FROM WHERE, and BY WHAT.
-#
-# WHY BOTH, WHEN THE SIGNATURE ALREADY PROVES THE BUILDER
-#
-# A signature is a statement that an identity vouched for some bytes. It carries
-# no detail. If the build workflow were tricked into signing an artefact it did
-# not build, for example an image supplied by a compromised third party action,
-# the signature would be perfectly valid and the provenance would not match.
-#
-# The two checks fail differently, which is the entire argument for defence in
-# depth. They are not the same check written twice.
-#
-# WHAT SLSA PROVENANCE IS
-#
-# SLSA, pronounced salsa, is "Supply chain Levels for Software Artefacts". Build
-# provenance is a signed, structured record of how an artefact was produced:
-# which repository, which commit, which workflow file, which builder, when.
-#
-# The property that makes it worth anything is that the BUILD PLATFORM generates
-# it, not the workflow. GitHub attests to what it observed. A provenance document
-# a workflow writes about itself is a self assessment, and a compromised workflow
-# writes a flattering one.
-#
-# DENY, NOT AUDIT. Same as require-signed-images.yaml.
-##############################################################################
+# Refuses any image without a signed record showing that it was built from our
+# code, on main, by our pipeline.
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
 metadata:
@@ -44,10 +17,7 @@ metadata:
       the main branch by the expected workflow.
 
 spec:
-  # See require-signed-images.yaml for the reasoning on all three of these. They
-  # are identical on purpose: two policies gating the same namespace with
-  # different failure behaviour would produce a cluster whose actual guarantee is
-  # whichever policy is weaker.
+  # Same settings as require-signed-images.yaml. Keep them the same.
   failurePolicy: Fail
   webhookTimeoutSeconds: 30
   background: false
@@ -64,12 +34,8 @@ spec:
                 - demo
 
       verifyImages:
-        # "*" rather than a registry pattern, for the reason set out at length in
-        # require-signed-images.yaml: a narrow imageReferences pattern does not
-        # mean "check our images", it means "admit everything else unchecked".
-        # The pipeline stores its proof in the Sigstore bundle format. Without
-        # this line Kyverno looks for the older Cosign format, finds nothing,
-        # and refuses every image, including the signed ones.
+        # Check every image. SigstoreBundle must match the format our pipeline
+        # uses, or every image is refused.
         - type: SigstoreBundle
           imageReferences:
             - "*"
@@ -78,115 +44,48 @@ spec:
           verifyDigest: true
           mutateDigest: true
 
-          # Same 12 hour ECR token as the signature policy. See that file, and
-          # docs/security.md, for why this row exists on kind and
-          # disappears on EKS.
+          # Registry login, created by `make ecr-login`. Not needed on EKS.
           imageRegistryCredentials:
             allowInsecureRegistry: false
             secrets:
               - ecr-pull
 
           attestations:
-            # `type` identifies the SCHEMA of the signed statement. SLSA v1 is
-            # what actions/attest-build-provenance produces.
-            #
-            # The older spelling of this field was `predicateType`, and setting
-            # both makes the API server emit a deprecation warning on every
-            # apply. Warnings that appear on every apply are warnings nobody
-            # reads, which matters more than usual in a file whose failure to
-            # apply is the subject of docs/decisions.md.
             - type: https://slsa.dev/provenance/v1
 
               attestors:
                 - count: 1
                   entries:
                     - keyless:
-                        # The same workflow identity the signature policy pins,
-                        # and it must stay in step with it. Emitted as the
-                        # Terraform output `cosign_certificate_identity`; print
-                        # it with `make ci-config`.
-                        #
-                        # Because this repository is PUBLIC, GitHub signs the
-                        # attestation using the public good Sigstore instance, so
-                        # the certificate comes from the same Fulcio and the
-                        # entry lands in the same public Rekor. A PRIVATE
-                        # repository would use GitHub's internal Fulcio instance
-                        # and a GitHub timestamp authority instead, and both the
-                        # issuer and the rekor block below would have to change.
-                        # Worth knowing before someone flips the repository to
-                        # private and cannot work out why nothing deploys.
+                        # Must match the subject in require-signed-images.yaml.
                         subject: "https://github.com/clintonsenaye/secure-delivery-platform/.github/workflows/build-sign-attest.yml@refs/heads/main"
                         issuer: "https://token.actions.githubusercontent.com"
                         rekor:
                           url: https://rekor.sigstore.dev
 
-              # REQUIRING PROVENANCE WITHOUT READING IT IS CHECKING THAT A
-              # PASSPORT EXISTS WITHOUT OPENING IT.
-              #
-              # A provenance attestation that honestly records "built from
-              # somebody else's repository, on a branch you have never heard of"
-              # is a completely valid attestation. Without these conditions the
-              # policy would accept it, having verified only that a document of
-              # the right shape was present and correctly signed.
-              #
-              # The keys are JMESPath expressions evaluated against the SLSA v1
-              # predicate. Inspect a real one with:
-              #
-              #   cosign download attestation <image>@<digest> \
-              #     | jq -r .payload | base64 -d | jq .predicate
-              #
-              # A further tightening deliberately NOT applied: pinning
-              # runDetails.builder.id to the GitHub hosted runner would
-              # additionally reject a build from a self hosted runner. It is left
-              # out because the exact value is a GitHub implementation detail
-              # that has changed before, and a policy that breaks on a vendor's
-              # internal rename fails closed for the wrong reason. Noted so the
-              # omission reads as a decision rather than an oversight.
+              # Read the record and check what it says.
               conditions:
                 - all:
-                    # Built by a GitHub Actions workflow, rather than by some
-                    # other build system that also emits SLSA v1.
+                    # Built by GitHub Actions
                     - key: "{{ buildDefinition.buildType }}"
                       operator: Equals
                       value: "https://actions.github.io/buildtypes/workflow/v1"
 
-                    # FROM THIS REPOSITORY. The single most important condition
-                    # here, and the one that catches an artefact built elsewhere
-                    # and signed by a confused workflow.
+                    # Built from this repository
                     - key: "{{ buildDefinition.externalParameters.workflow.repository }}"
                       operator: Equals
                       value: "https://github.com/clintonsenaye/secure-delivery-platform"
 
-                    # From the main branch. A build from a feature branch is a
-                    # legitimate build and is not something this cluster runs.
+                    # Built from the main branch
                     - key: "{{ buildDefinition.externalParameters.workflow.ref }}"
                       operator: Equals
                       value: "refs/heads/main"
 
-                    # By the expected workflow file. Redundant with the
-                    # certificate subject above, and deliberately so: one is a
-                    # property of the certificate, the other a property of the
-                    # signed payload, and an attack that manages to control one
-                    # has to control the other as well.
+                    # Built by our workflow file
                     - key: "{{ buildDefinition.externalParameters.workflow.path }}"
                       operator: Equals
                       value: ".github/workflows/build-sign-attest.yml"
 
-          # DENY, NOT AUDIT.
-          #
-          # NOTE THE NESTING. This belongs to the verifyImages ENTRY, not to the
-          # rule. Written one level out, at `spec.rules[].failureAction`, the API
-          # server rejects the whole policy with
-          #
-          #   .spec.rules[0].failureAction: field not declared in schema
-          #
-          # and ArgoCD reports the application Missing while the workload it was
-          # supposed to gate starts perfectly happily. That is exactly what
-          # happened, and docs/decisions.md is about why that
-          # failure mode is worse than a policy that merely refuses everything.
-          #
-          # `failureAction` has lived here since Kyverno v1.13 at least; it has
-          # never existed at rule level in any published chart. It replaced the
-          # deprecated `spec.validationFailureAction`, which still exists and
-          # still works, and which is NOT what this uses.
+          # Refuse the image, do not just report it. This line must stay inside
+          # verifyImages, or Kyverno rejects the whole policy.
           failureAction: Enforce

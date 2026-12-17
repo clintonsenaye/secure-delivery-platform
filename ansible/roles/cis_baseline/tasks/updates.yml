@@ -1,10 +1,5 @@
 ---
-# Unattended security upgrades.
-#
-# The single highest value control per line of configuration in this role. Most
-# hosts are compromised through a known vulnerability with an available patch,
-# not through anything novel. Automating the patch closes that window without
-# anyone having to remember.
+# Installs security updates automatically.
 
 - name: Install unattended-upgrades and apt-listchanges
   ansible.builtin.apt:
@@ -13,8 +8,7 @@
       - apt-listchanges
     state: present
 
-# Turns on the two systemd timers that actually do the work. Installing the
-# package alone does not enable them on every image.
+# Turn on the daily update timers.
 - name: Enable the periodic apt timers
   ansible.builtin.template:
     src: 20auto-upgrades.j2
@@ -38,8 +32,7 @@
     state: started
     enabled: true
 
-# Validates the configuration by parsing it, rather than trusting that it is
-# correct and finding out weeks later that nothing has been patching.
+# Check that the settings file is valid.
 - name: Verify the unattended-upgrades configuration parses
   ansible.builtin.command: unattended-upgrades --dry-run --debug
   register: cis_unattended_check

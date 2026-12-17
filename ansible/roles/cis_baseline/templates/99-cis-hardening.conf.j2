@@ -1,10 +1,9 @@
 # {{ ansible_managed }}
-# CIS Level 1 SSH baseline. Managed by the cis_baseline Ansible role.
-# Do not edit by hand; changes will be overwritten on the next run.
+# Do not edit by hand. Ansible will overwrite your changes.
 
 Port {{ cis_ssh_port }}
 
-# Protocol and access
+# Login
 PermitRootLogin {{ cis_ssh_permit_root_login }}
 PubkeyAuthentication {{ cis_ssh_pubkey_authentication }}
 PasswordAuthentication {{ cis_ssh_password_authentication }}
@@ -29,7 +28,7 @@ LoginGraceTime {{ cis_ssh_login_grace_time }}
 ClientAliveInterval {{ cis_ssh_client_alive_interval }}
 ClientAliveCountMax {{ cis_ssh_client_alive_count_max }}
 
-# Forwarding. All off: a bastion should move sessions, not tunnels.
+# Forwarding is turned off.
 X11Forwarding {{ cis_ssh_x11_forwarding }}
 AllowAgentForwarding no
 AllowTcpForwarding no
@@ -37,15 +36,13 @@ PermitTunnel no
 PermitUserEnvironment no
 GatewayPorts no
 
-# Logging. VERBOSE records the key fingerprint used for each login, which is what
-# turns "someone logged in as ubuntu" into "this specific key logged in".
+# Record which key was used for each login.
 LogLevel VERBOSE
 SyslogFacility AUTHPRIV
 
 Banner {{ cis_ssh_banner_path }}
 
-# Modern cryptography only. These lists deliberately exclude CBC ciphers,
-# SHA1 based MACs and small Diffie-Hellman groups.
+# Modern encryption only
 KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group-exchange-sha256
 Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
 MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com

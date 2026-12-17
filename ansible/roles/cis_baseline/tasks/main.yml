@@ -1,6 +1,4 @@
 ---
-# Order matters. The firewall is configured before SSH is restarted, so a rule
-# set that would lock us out is caught while the current session is still open.
 
 - name: Include SSH hardening
   ansible.builtin.include_tasks: ssh.yml

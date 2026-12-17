@@ -1,19 +1,15 @@
 ---
-# Applies the CIS Level 1 baseline to every Ubuntu host in the [hardened] group.
+# Secures every Ubuntu server in the [hardened] group.
 #
-# Dry run first, always:
-#   ansible-playbook site.yml --check --diff
-#
-# Then for real:
-#   ansible-playbook site.yml
+# Preview: ansible-playbook site.yml --check --diff
+# Apply:   ansible-playbook site.yml
 
 - name: Apply CIS Level 1 baseline to Ubuntu hosts
   hosts: hardened
   become: true
 
   pre_tasks:
-    # Fails fast with a clear message rather than halfway through, if someone
-    # points this at a host family the role does not handle.
+    # Stop early if the server is not a supported version of Ubuntu.
     - name: Assert the target is a supported Ubuntu release
       ansible.builtin.assert:
         that:

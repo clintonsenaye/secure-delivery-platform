@@ -1,6 +1,5 @@
 terraform {
-  # 1.12+ is required because this project relies on native S3 state locking
-  # (use_lockfile), which replaced the deprecated DynamoDB lock table.
+  # Needed for state locking in S3.
   required_version = ">= 1.12"
 
   required_providers {
@@ -10,8 +9,6 @@ terraform {
     }
   }
 
-  # DELIBERATELY NO BACKEND BLOCK.
-  # This root module creates the S3 bucket that every other root module uses as its
-  # backend. It cannot store its own state in a bucket that does not exist yet, so
-  # it uses local state. That state file is gitignored and is never committed.
+  # The state for this folder stays on your machine, because the bucket does not
+  # exist yet.
 }

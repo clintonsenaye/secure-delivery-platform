@@ -1,15 +1,4 @@
-# Accepted risk register.
-#
-# Every entry here is a security finding this project has consciously decided not
-# to fix, with the reasoning written down. Checkov suppressions live inline next
-# to the resource they concern; Trivy suppressions live here, in one place, so
-# there is a single short document listing everything this platform has chosen to
-# accept. That list should stay short, and every line should be defensible out
-# loud.
-#
-# Review these whenever the project's context changes. Three of the four are
-# purely cost decisions that stop applying the moment this stops being a
-# portfolio project.
+# Security findings we have chosen to accept, with the reason for each.
 
 misconfigurations:
   - id: AVD-AWS-0040
@@ -53,7 +42,6 @@ misconfigurations:
       TLS request, so the residual risk is narrow: it would require an attacker
       who already has S3 read access to the bucket.
 
-  # Chapter 3.
   - id: AVD-AWS-0031
     paths:
       - "modules/registry/main.tf"

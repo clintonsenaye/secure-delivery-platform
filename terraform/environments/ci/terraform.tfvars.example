@@ -1,81 +1,30 @@
-# Copy to terraform.tfvars and edit. terraform.tfvars is gitignored.
-#
-#   cp terraform/environments/ci/terraform.tfvars.example terraform/environments/ci/terraform.tfvars
-#
-# This environment costs roughly a penny a month and is meant to be applied once
-# and LEFT UP, which is the opposite of dev. It creates no cluster, no VPC and no
-# NAT gateway. See main.tf for why it is separate from dev.
+# Copy to terraform.tfvars and edit. Your copy stays out of Git.
 
 owner = "your-name"
 
-# The repository permitted to assume the IAM roles, as owner/name.
-#
-# This is the trust boundary of the entire pipeline. The IAM trust policy uses
-# StringEquals against a claim built from this value, so a typo produces a role
-# nobody can assume, which is the safe direction to fail in.
+# The GitHub repository that can use AWS, as owner/name
 github_repository = "clintonsenaye/secure-delivery-platform"
 
-##############################################################################
-# IMMUTABLE IDENTIFIERS. REQUIRED. THE VALUES BELOW ARE PLACEHOLDERS.
-#
-# Replace both before applying, or the roles will exist and nothing will be able
-# to assume them.
-#
-# Since 15 July 2026, GitHub builds the OIDC subject claim from the repository's
-# permanent numeric IDs as well as its names:
-#
-#   repo:OWNER@OWNER-ID/NAME@REPO-ID:ref:refs/heads/main
-#
-# The @ separator is used because @ cannot appear in a GitHub username or
-# repository name.
-#
-# Fetch the real values for your repository in one command:
-#
-#   gh api repos/clintonsenaye/secure-delivery-platform \
-#     --jq '{owner_id: .owner.id, repository_id: .id}'
-#
-# Or read the whole claim back in the exact form the trust policy needs:
-#
-#   gh api repos/clintonsenaye/secure-delivery-platform \
-#     --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'
-#
-# These are NOT secrets. Both are returned by the unauthenticated GitHub API for
-# any public repository. They are here rather than hardcoded in the module for
-# the same reason `owner` is: the module should describe the shape of the trust
-# boundary, and this file should say whose it is.
-#
-# If AssumeRoleWithWebIdentity is being refused, compare these against the `sub`
-# value in the CloudTrail event, character for character. The workflow logs never
-# show the claim. See docs/pipeline.md.
-##############################################################################
+# The permanent ID numbers of the owner and repository. Get both with:
+# gh api repos/OWNER/NAME --jq '{github_owner_id: .owner.id, github_repository_id: .id}'
 
-# PLACEHOLDER. Get yours: gh api repos/OWNER/NAME --jq .owner.id
 github_owner_id = "000000000"
 
-# PLACEHOLDER. Get yours: gh api repos/OWNER/NAME --jq .id
 github_repository_id = "0000000000"
 
-# REQUIRED for a working `terraform plan` on pull requests. The ARN of the state
-# bucket created by `make bootstrap`:
-#
-#   cd terraform/bootstrap && terraform output -raw state_bucket_arn
-#
-# Gitignored along with the rest of this file, because it embeds the account ID.
+# Needed to preview changes on pull requests. Get it with:
+# terraform -chdir=terraform/bootstrap output -raw state_bucket_arn
 # state_bucket_arn = "arn:aws:s3:::secure-delivery-tfstate-123456789012-eu-west-2"
 
-# Optional overrides.
-#
+# Optional:
 # aws_region        = "eu-west-2"
 # max_tagged_images = 30
 #
-# Branches whose workflow runs may push to ECR. Exact refs only: the trust policy
-# uses StringEquals, and widening this to a wildcard needs StringLike, which is a
-# moment to stop and think rather than a convenience.
+# Branches that can push images
 # github_push_refs = ["refs/heads/main"]
 #
-# Set to false if another project in this AWS account has already registered
-# GitHub as an OIDC provider. An account holds at most one per issuer URL.
+# Set to false if your AWS account already has GitHub set up as an identity provider.
 # create_github_oidc_provider = true
 #
-# Set to false to skip the read only role used by the terraform plan workflow.
+# Set to false if you do not want previews on pull requests.
 # create_plan_role = true
