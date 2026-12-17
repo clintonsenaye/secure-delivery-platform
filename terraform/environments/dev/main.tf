@@ -2,7 +2,8 @@
 # destroy ENV=dev` when you finish.
 
 locals {
-  name_prefix = "${var.project_name}-${var.environment}"
+  environment = "dev"
+  name_prefix = "${var.project_name}-${local.environment}"
 }
 
 # The private network
@@ -11,8 +12,7 @@ module "network" {
 
   name_prefix = local.name_prefix
   aws_region  = var.aws_region
-  vpc_cidr    = var.vpc_cidr
-  az_count    = 2
+  vpc_cidr    = "10.0.0.0/16"
 
   # One shared NAT gateway, to save money. Use 2 for more reliability.
   nat_gateway_count = var.nat_gateway_count
@@ -43,10 +43,8 @@ module "cluster" {
   node_max_size       = 3
 
   node_labels = {
-    environment = var.environment
+    environment = local.environment
   }
-
-  enable_ssm_access = true
 }
 
 # The image registry
@@ -55,11 +53,7 @@ module "registry" {
 
   repository_name = "${local.name_prefix}/app"
 
-  # Image tags cannot be reused.
-  image_tag_mutability = "IMMUTABLE"
-  scan_on_push         = true
-  untagged_expiry_days = 14
-  max_tagged_images    = 30
+  max_images = 30
 
   # Dev only: allow the registry to be deleted with images inside.
   force_delete = true

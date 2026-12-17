@@ -3,7 +3,8 @@
 # the modules also work at this size.
 
 locals {
-  name_prefix = "${var.project_name}-${var.environment}"
+  environment = "prod"
+  name_prefix = "${var.project_name}-${local.environment}"
 }
 
 module "network" {
@@ -11,8 +12,7 @@ module "network" {
 
   name_prefix = local.name_prefix
   aws_region  = var.aws_region
-  vpc_cidr    = var.vpc_cidr
-  az_count    = 2
+  vpc_cidr    = "10.1.0.0/16"
 
   # Use 2 for a real production system. It costs about $36 a month more.
   nat_gateway_count = var.nat_gateway_count
@@ -43,22 +43,17 @@ module "cluster" {
   node_max_size       = 4
 
   node_labels = {
-    environment = var.environment
+    environment = local.environment
   }
-
-  enable_ssm_access = true
 }
 
 module "registry" {
   source = "../../modules/registry"
 
-  repository_name      = "${local.name_prefix}/app"
-  image_tag_mutability = "IMMUTABLE"
-  scan_on_push         = true
-  untagged_expiry_days = 14
+  repository_name = "${local.name_prefix}/app"
 
   # Keep more old images, so older versions can be restored.
-  max_tagged_images = 100
+  max_images = 100
 
   # Refuse to delete the registry while it still holds images.
   force_delete = false

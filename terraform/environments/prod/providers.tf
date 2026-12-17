@@ -4,11 +4,9 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = var.project_name
-      Environment = var.environment
+      Environment = local.environment
       Owner       = var.owner
       ManagedBy   = "terraform"
     }
   }
 }
-
-provider "tls" {}

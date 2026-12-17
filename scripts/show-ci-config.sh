@@ -15,6 +15,7 @@ echo
 echo "  AWS_ROLE_ARN       $(ci_output gha_push_role_arn)"
 echo "  AWS_PLAN_ROLE_ARN  $(ci_output gha_plan_role_arn)"
 echo "  AWS_REGION         $(ci_output aws_region)"
+echo "  TF_OWNER           $(ci_output owner)"
 echo "  TF_STATE_BUCKET    $(terraform -chdir=terraform/bootstrap output -raw state_bucket_name)"
 echo
 echo "There are no secrets to add."
