@@ -57,5 +57,5 @@ else
   pull_request_url=$(gh pr create --base main --head "$deploy_branch" --title "$title" --body "$description")
 fi
 
-echo "::notice title=Approve the check, then merge::${pull_request_url}"
+echo "::notice title=Approve the check and merge::${pull_request_url}"
 echo "To deploy, approve the waiting check and merge: ${pull_request_url}" >> "$GITHUB_STEP_SUMMARY"
