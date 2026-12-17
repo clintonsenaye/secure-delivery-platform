@@ -1,0 +1,65 @@
+One full pipeline run: scan, build, sign, check, then propose the new version.
+Run on 2026-12-17 from commit 1e72a28, after pull request 42 was merged.
+https://github.com/clintonsenaye/secure-delivery-platform/actions/runs/49992188011
+
+1. Every step, with its result and time:
+
+Secret and vulnerability gate
+  success  06:28:06  Checkout, with full history
+  success  06:28:07  Install gitleaks, verifying the download
+  success  06:28:07  Gitleaks secret scan over the whole history
+  success  06:28:08  Trivy filesystem scan
+  success  06:28:13  Check the scripts
+  success  06:28:14  Check that the files match settings.env
+  skipped  06:28:14  Check that the app builds
+
+Build, sign and attest
+  success  06:28:26  Checkout
+  success  06:28:27  Assume the AWS role via GitHub OIDC
+  success  06:28:28  Log in to ECR
+  success  06:28:30  Work out the image reference
+  success  06:28:30  Set up Buildx
+  success  06:28:35  Build and push to ECR
+  success  06:29:14  Save the image reference
+  success  06:29:14  Trivy scan of the pushed image
+  success  06:29:25  Install cosign
+  success  06:29:26  Generate the CycloneDX SBOM
+  success  06:29:33  Attach the SBOM and sign it
+  success  06:29:37  Sign the image
+  success  06:29:41  Generate SLSA build provenance
+  success  06:29:47  Verify the signature, SBOM and provenance
+  success  06:30:00  Summary
+
+Propose the digest as a pull request
+  success  06:30:18  Checkout main
+  success  06:30:19  Open or update the deploy pull request
+
+(The app build test is skipped on main, because the build job does the real build.)
+
+2. Secret scan:
+
+  30 commits scanned.
+  no leaks found
+
+3. The pipeline checks its own work before proposing the image:
+
+  Checking the signature
+  Verification for 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:a779c409104dc385e5c6c799fd6952a599bf061ae35534a6a9c31dfd41319a5b --
+  The following checks were performed on each of these signatures:
+    - The cosign claims were validated
+    - Existence of the claims in the transparency log was verified offline
+    - The code-signing certificate was verified using trusted certificate authority certificates
+  Checking the SBOM
+  Verification for 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:a779c409104dc385e5c6c799fd6952a599bf061ae35534a6a9c31dfd41319a5b --
+  The following checks were performed on each of these signatures:
+    - The cosign claims were validated
+    - Existence of the claims in the transparency log was verified offline
+    - The code-signing certificate was verified using trusted certificate authority certificates
+  Checking the provenance
+
+   The provenance check prints nothing when it passes. Its step succeeded.
+
+4. The result, waiting for a person to approve it:
+
+  https://github.com/clintonsenaye/secure-delivery-platform/pull/39
+  deploy: demo-app sha-1e72a28acb39

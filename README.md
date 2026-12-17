@@ -111,3 +111,7 @@ scripts/             the longer commands that `make` runs
 settings.env         the three settings to change in your own copy
 docs/  evidence/     guides and proof
 ```
+
+## Licence
+
+[MIT](LICENSE). You are free to copy, change and use this project.

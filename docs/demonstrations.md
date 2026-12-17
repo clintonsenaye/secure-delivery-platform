@@ -165,6 +165,6 @@ Nothing to clean up in the cluster: neither pod was created.
 
 ## Saving evidence
 
-Save results in `evidence/`, numbered from 12, and list them in
+Save results in `evidence/`, numbered from 13, and list them in
 [its README](../evidence/README.md). Before sharing a screenshot, check it for tokens,
 email addresses, your home internet address and unrelated browser tabs.
