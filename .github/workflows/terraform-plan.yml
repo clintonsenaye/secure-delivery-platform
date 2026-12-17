@@ -8,7 +8,7 @@
 #
 # WHY THIS FILE EXISTS.
 #
-# docs/architecture.md section 10 argues that prod is worth keeping even though
+# docs/decisions.md argues that prod is worth keeping even though
 # it is never applied, because a plan type checks the whole configuration,
 # resolves every module input and output, and catches real errors against a real
 # AWS account. That argument only holds if the plan actually runs. Until this
@@ -117,7 +117,7 @@ jobs:
           pipx install checkov==3.3.16 >/dev/null 2>&1 || pip install --quiet checkov==3.3.16
           # Suppressions live inline as #checkov:skip comments carrying a written
           # reason, so a suppression is a documented argument rather than a
-          # silent exclusion. See docs/architecture.md section 11.
+          # silent exclusion. See docs/security.md.
           checkov --directory terraform/ \
                   --framework terraform \
                   --quiet --compact \
@@ -285,5 +285,5 @@ jobs:
             echo "> enforced in the Makefile rather than left to discipline."
             echo "> This plan exists so production sizing is continuously"
             echo "> verified without paying roughly \$185/month for an idle"
-            echo "> cluster. See docs/architecture.md section 10."
+            echo "> cluster. See docs/decisions.md."
           } >> "$GITHUB_STEP_SUMMARY"

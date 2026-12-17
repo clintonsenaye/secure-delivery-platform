@@ -68,7 +68,7 @@ resource "aws_cloudwatch_log_group" "cluster" {
 ##############################################################################
 
 resource "aws_eks_cluster" "this" {
-  #checkov:skip=CKV_AWS_39:The public endpoint stays enabled so kubectl works from a laptop without a bastion. It is locked to var.public_access_cidrs, which is a required variable with no default. See docs/architecture.md.
+  #checkov:skip=CKV_AWS_39:The public endpoint stays enabled so kubectl works from a laptop without a bastion. It is locked to var.public_access_cidrs, which is a required variable with no default. See docs/decisions.md.
   #checkov:skip=CKV_AWS_38:Checkov cannot resolve var.public_access_cidrs at scan time and assumes the worst case. The variable has a validation rule that hard rejects 0.0.0.0/0, so an open endpoint is impossible to configure in this repository. See modules/cluster/variables.tf.
   #checkov:skip=CKV_AWS_37:api, audit and authenticator are enabled. controllerManager and scheduler are operational debugging streams rather than security ones, and they are the noisiest. enabled_cluster_log_types is a variable, so a compliance regime that requires all five is a value change.
   #checkov:skip=CKV_AWS_58:Envelope encryption of Secrets is supported via var.kms_key_arn but is off by default, because a customer managed key costs about $1/month and this project has no Secrets worth protecting yet. Chapter 3 turns it on. The dynamic encryption_config block below is the implementation.

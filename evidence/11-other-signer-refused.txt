@@ -1,0 +1,35 @@
+Kyverno refuses an image that is correctly signed, but by someone else.
+Captured 2026-12-17 01:43:53 UTC on a local kind cluster.
+
+The image is ArgoCD's own. Its project signed it with GitHub Actions, as we do.
+
+1. The signature is real. Cosign accepts it as ArgoCD's:
+
+$ cosign verify quay.io/argoproj/argocd@sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5 --certificate-identity https://github.com/argoproj/argo-cd/.github/workflows/image-reuse.yaml@refs/tags/v3.5.0 --certificate-oidc-issuer https://token.actions.githubusercontent.com
+Verification for quay.io/argoproj/argocd@sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5 --
+The following checks were performed on each of these signatures:
+  - The cosign claims were validated
+  - Existence of the claims in the transparency log was verified offline
+  - The code-signing certificate was verified using trusted certificate authority certificates
+[{"critical":{"identity":{"docker-reference":"quay.io/argoproj/argocd@sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5"},"image":{"docker-manifest-digest":"sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5"},"type":"https://sigstore.dev/cosign/sign/v1"},"optional":{"repo":"argoproj/argo-cd","sha":"e95e1be88a2da6c06bff5c2fe1791e4d233ed810","workflow":"Publish ArgoCD Release"}}]
+
+2. Kyverno can read it. A temporary policy that expects ArgoCD's signature lets it in.
+   Kyverno's result for that pod:
+
+{"quay.io/argoproj/argocd@sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5":"pass"}
+
+3. Our guard refuses it, because our pipeline did not sign it:
+
+$ kubectl apply -n demo -f other-signer-pod.yaml
+Error from server: error when creating "other-signer-pod.yaml": admission webhook "mutate.kyverno.svc-fail" denied the request: 
+
+resource Pod/demo/other-signer was blocked due to the following policies 
+
+require-provenance:
+  verify-slsa-provenance: 'image attestations verification failed, verifiedCount:
+    0, requiredCount: 1, error: sigstore bundle verification failed: no matching signatures
+    found'
+require-signed-images:
+  verify-cosign-signature: 'failed to verify image quay.io/argoproj/argocd@sha256:c298cedbaeb31532ba8d4e9904eba9e4987e067293fbd86400c5194e78f743d5:
+    .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching
+    signatures found'

@@ -58,7 +58,7 @@ cis_ufw_allowed_rules:
 
 # Halting or going read only on a full audit disk is the strict CIS answer, but
 # it turns a disk space problem into an outage. Rotating is the pragmatic choice
-# and is called out in docs/architecture.md as a deliberate deviation.
+# and is called out in the role README as a deliberate deviation.
 cis_auditd_max_log_file: 32
 cis_auditd_num_logs: 5
 cis_auditd_max_log_file_action: ROTATE

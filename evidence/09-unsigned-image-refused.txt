@@ -1,0 +1,22 @@
+Kyverno refuses an unsigned image from our own registry.
+Captured 2026-12-17 01:38:12 UTC on a local kind cluster.
+
+The pipeline pushed this image, then its security scan failed, so it was never signed.
+
+$ kubectl apply -f unsigned-pod.yaml
+Error from server: error when creating "unsigned-pod.yaml": admission webhook "mutate.kyverno.svc-fail" denied the request: 
+
+resource Pod/demo/unsigned-image was blocked due to the following policies 
+
+require-provenance:
+  verify-slsa-provenance: 'image attestations verification failed, verifiedCount:
+    0, requiredCount: 1, error: sigstore bundle verification failed: no matching signatures
+    found'
+require-signed-images:
+  verify-cosign-signature: 'failed to verify image 466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:96ec7473d860f9b6a23a5e2cd65da4f25613bfc0e2642e2a22aaedf091c2aaa3:
+    .attestors[0].entries[0].keyless: sigstore bundle verification failed: no matching
+    signatures found'
+
+$ kubectl get pod unsigned-image -n demo
+Error from server (NotFound): pods "unsigned-image" not found
+

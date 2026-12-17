@@ -1,0 +1,27 @@
+Kyverno allows our signed image, deployed by ArgoCD from Git.
+Captured 2026-12-17 01:38:12 UTC on a local kind cluster.
+
+$ kubectl get applications -n argocd
+NAME               SYNC STATUS   HEALTH STATUS
+demo-app           Synced        Healthy
+kyverno            Synced        Healthy
+kyverno-policies   Synced        Healthy
+root               Synced        Healthy
+
+$ kubectl get clusterpolicy
+NAME                    ADMISSION   BACKGROUND   READY   AGE   MESSAGE
+require-provenance      true        false        True    19m   Ready
+require-signed-images   true        false        True    19m   Ready
+
+$ kubectl get pods -n demo
+NAME                       READY   STATUS    RESTARTS   AGE
+demo-app-5cc944765-6shs6   1/1     Running   0          27s
+demo-app-5cc944765-d89dr   1/1     Running   0          30s
+
+Kyverno's result for each pod:
+demo-app-5cc944765-6shs6
+  created 2026-12-17T01:37:45Z
+  {"466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:604d75feb7709160820ddcabb7794024ffd55f35c88d98e82a4263e7d1e4536b":"pass"}
+demo-app-5cc944765-d89dr
+  created 2026-12-17T01:37:42Z
+  {"466826557930.dkr.ecr.eu-west-2.amazonaws.com/secure-delivery-ci/app@sha256:604d75feb7709160820ddcabb7794024ffd55f35c88d98e82a4263e7d1e4536b":"pass"}

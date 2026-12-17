@@ -46,7 +46,7 @@ github_repository = "clintonsenaye/secure-delivery-platform"
 #
 # If AssumeRoleWithWebIdentity is being refused, compare these against the `sub`
 # value in the CloudTrail event, character for character. The workflow logs never
-# show the claim. See docs/architecture.md section 29.
+# show the claim. See docs/pipeline.md.
 ##############################################################################
 
 # PLACEHOLDER. Get yours: gh api repos/OWNER/NAME --jq .owner.id

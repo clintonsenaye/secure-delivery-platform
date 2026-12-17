@@ -30,7 +30,7 @@
 #   GitHub Actions on a public repo  free
 #   Sigstore public good instance    free
 #
-# Call it one penny a month. Compare with docs/architecture.md section 15.
+# Call it one penny a month. Compare with docs/architecture.md.
 #
 # WHAT IS DELIBERATELY NOT HERE
 #
@@ -66,8 +66,7 @@ module "registry" {
   # metadata about one exact digest. It cannot repoint a name at different bytes,
   # which is the attack immutability exists to prevent.
   #
-  # See modules/registry/variables.tf for the long form, and docs/architecture.md
-  # section 26.
+  # See modules/registry/variables.tf for the long form, and docs/pipeline.md.
   image_tag_mutability = "IMMUTABLE_WITH_EXCLUSION"
   image_tag_mutability_exclusion_filters = [
     "sha256-*", # cosign .sig and .att artefacts
@@ -119,7 +118,7 @@ module "github_oidc" {
   #
   # They are also the stronger thing to match on, not merely the newer thing:
   # a name can be released and taken by somebody else, and an ID cannot. See
-  # docs/architecture.md section 29.
+  # docs/pipeline.md.
   github_owner_id      = var.github_owner_id
   github_repository_id = var.github_repository_id
 

@@ -52,7 +52,7 @@ resource "aws_s3_bucket_versioning" "state" {
 # than SSE-KMS because it is free and this project has no key rotation or
 # cross-account state access requirement.
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
-  #checkov:skip=CKV2_AWS_67:Customer managed KMS key rotation is not applicable; this bucket uses SSE-S3 by deliberate cost decision, documented in docs/architecture.md.
+  #checkov:skip=CKV2_AWS_67:Customer managed KMS key rotation is not applicable; this bucket uses SSE-S3 by deliberate cost decision, documented in .trivyignore.yaml.
   bucket = aws_s3_bucket.state.id
 
   rule {

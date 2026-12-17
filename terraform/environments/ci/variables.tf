@@ -54,7 +54,7 @@ variable "github_repository_id" {
 
     Together with github_owner_id, this is what makes the trust policy name a
     specific repository that has existed since a specific moment, rather than
-    whatever currently holds a given name. See docs/architecture.md section 29.
+    whatever currently holds a given name. See docs/pipeline.md.
 
     Get it with:
       gh api repos/OWNER/NAME --jq .id

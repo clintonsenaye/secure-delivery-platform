@@ -67,7 +67,7 @@ spec:
       # stops serving, no alert fires, and every Application still reports Synced
       # and Healthy. The mitigation is branch protection and review on this
       # repository, which is a process control rather than a technical one, and
-      # it is named as a limit in docs/architecture.md section 28 rather than
+      # it is named as a limit in docs/security.md rather than
       # papered over.
       prune: true
       selfHeal: true

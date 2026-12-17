@@ -1,67 +1,44 @@
 # cis_baseline
 
-Applies CIS Level 1 basics to Ubuntu 22.04 or newer.
+Makes Ubuntu servers (22.04 or newer) safer, following **CIS**, a widely used security
+checklist. It is an Ansible **role**: a reusable set of server settings.
 
-## What it does, and what it deliberately does not
+Use it for ordinary servers. Do not use it on Kubernetes nodes, which are replaced when
+they go wrong, not repaired.
 
-This role hardens **general purpose Ubuntu hosts**: bastions, self hosted CI
-runners, and self managed VMs.
+## What it does
 
-It is **not** applied to the EKS worker nodes. Those run Amazon Linux 2023 from
-an AWS supplied AMI, they are not reachable over SSH, and configuration drift on
-them is handled by replacing the node rather than by logging in and correcting
-it. Trying to run this role against them would be the wrong tool for the job.
-See `docs/architecture.md` for the fuller argument.
-
-## Sections
-
-| Task file | Control | Off switch |
+| Area | Result | Turn off with |
 |---|---|---|
-| `ssh.yml` | Root login off, key only auth, modern ciphers, verbose logging | `cis_manage_ssh` |
-| `firewall.yml` | UFW, default deny inbound | `cis_manage_firewall` |
-| `auditd.yml` | Kernel audit rules with searchable keys | `cis_manage_auditd` |
-| `updates.yml` | Automatic security patching | `cis_manage_updates` |
-| `password_policy.yml` | pwquality, faillock, ageing | `cis_manage_password_policy` |
+| Remote login (SSH) | Keys only, and no direct administrator login | `cis_manage_ssh: false` |
+| Firewall | Incoming traffic is blocked unless allowed | `cis_manage_firewall: false` |
+| Activity log (auditd) | Records important changes | `cis_manage_auditd: false` |
+| Updates | Security fixes install automatically | `cis_manage_updates: false` |
+| Passwords | Strong passwords, and a pause after failed attempts | `cis_manage_password_policy: false` |
 
-## Usage
+## How to run it
+
+You need Ansible 2.15 or newer.
 
 ```bash
 cd ansible
-cp inventory/hosts.example.ini inventory/hosts.ini   # edit
-ansible-playbook site.yml --check --diff             # dry run first
-ansible-playbook site.yml
+ansible-galaxy collection install -r requirements.yml
+cp inventory/hosts.example.ini inventory/hosts.ini   # edit: list your servers
+ansible-playbook site.yml --check --diff             # preview
+ansible-playbook site.yml                            # apply
 ```
 
-Run a single section with tags:
+## How it avoids locking you out
 
-```bash
-ansible-playbook site.yml --tags ssh
+```mermaid
+flowchart LR
+    A["Test the new<br/>login settings"] --> B["Allow remote login<br/>in the firewall"] --> C["Block everything<br/>else"] --> D["Confirm remote login<br/>is still allowed"]
 ```
 
-## The two things most likely to lock you out, and how they are prevented
+## Where we are less strict than CIS
 
-1. **A bad sshd config.** Every template that touches sshd uses
-   `validate: /usr/sbin/sshd -t -f %s`, so the file is syntax checked *before* it
-   is moved into place. A typo fails the play instead of breaking the daemon.
-
-2. **Enabling the firewall before allowing SSH.** `firewall.yml` allows the SSH
-   port as its first rule, sets the default deny policy afterwards, and asserts
-   at the end that the port is present in the active rule set.
-
-## Deliberate deviations from strict CIS
-
-- `max_log_file_action = ROTATE` rather than `halt`. Strict CIS halts the system
-  when audit logs cannot be written. That converts a full disk into an outage.
-- `-e 2` (immutable audit rules) is commented out. It is correct for a settled
-  production host but requires a reboot for every subsequent rule change.
-- Automatic reboots after unattended upgrades are off by default. A surprise
-  03:00 reboot is its own kind of incident.
-
-Each of these is a judgement call about availability against strictness, not an
-oversight, and each is annotated in the file where it appears.
-
-## Requirements
-
-- Ansible 2.15 or newer
-- The `community.general` collection, for the `ufw` module:
-  `ansible-galaxy collection install community.general`
+| Setting | Our choice | Why |
+|---|---|---|
+| Activity log is full | Replace the oldest entries | Shutting down would cause an outage |
+| Lock the logging rules | Off | Each later change would need a restart |
+| Restart after updates | Off | A surprise restart can cause an outage |

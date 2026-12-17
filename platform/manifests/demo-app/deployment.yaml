@@ -2,8 +2,7 @@
 # The demo service.
 #
 # This file is the one to edit during the rollback demonstration: change
-# GREETING, commit, push, and watch the cluster follow. See docs/architecture.md
-# section 21.
+# GREETING, commit, push, and watch the cluster follow. See docs/demonstrations.md.
 apiVersion: apps/v1
 kind: Deployment
 metadata:

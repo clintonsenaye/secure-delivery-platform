@@ -14,7 +14,7 @@ terraform {
     key = "env/ci/terraform.tfstate"
 
     # Native S3 state locking. See terraform/environments/dev/backend.tf and
-    # docs/architecture.md section 4 for why there is no DynamoDB table.
+    # docs/decisions.md for why there is no DynamoDB table.
     use_lockfile = true
 
     encrypt = true

@@ -12,7 +12,7 @@ tfplan
 
 # The bootstrap root module deliberately uses LOCAL state, because it creates the
 # very S3 bucket that every other root module stores its state in. That state file
-# is never committed. See README.md, "Bootstrapping the state backend", for why
+# is never committed. See docs/setup.md for how to recover it, and why
 # this is safe: the bootstrap is fully reproducible from code, and if the state
 # file is lost the two resources can be re-imported in about a minute.
 terraform/bootstrap/terraform.tfstate

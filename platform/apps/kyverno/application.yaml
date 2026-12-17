@@ -17,8 +17,7 @@
 #
 # THE ORDERING PROBLEM, AND WHY SYNC WAVES FINALLY APPEAR HERE
 #
-# docs/architecture.md section 22 lists "no sync waves or custom health checks"
-# as a known gap, with the note that they would be needed "the moment something
+# Chapter 2 had no sync waves, with the note that they would be needed "the moment something
 # ships CRDs that another app depends on". This is that moment.
 #
 # ArgoCD applies resources in ascending sync wave order and waits for each wave
@@ -51,7 +50,7 @@ metadata:
   # removes the admission controller, and with it every guarantee chapter 3
   # makes. It would not break anything visibly. The demo app would keep running
   # and the cluster would keep reporting healthy. That is exactly why the ArgoCD
-  # Project restriction named as a gap in section 22 matters more from this
+  # Project restriction named as a gap in docs/security.md matters more from this
   # chapter onwards.
   finalizers:
     - resources-finalizer.argocd.argoproj.io
@@ -83,7 +82,7 @@ spec:
     # Worth doing, because the CRDs a chart ships are generated per chart release
     # and are the schema your policies are actually validated against. A schema
     # read from an upstream release tag is a good guess and not the artefact.
-    # See docs/architecture.md section 31.
+    # See docs/decisions.md.
     repoURL: https://kyverno.github.io/kyverno/
     chart: kyverno
     targetRevision: 3.8.2  # chart 3.8.2 installs Kyverno v1.18.2 (verified)
@@ -104,7 +103,7 @@ spec:
         # where admissions to the demo namespace are refused. On a real cluster
         # this is three replicas across three nodes with a PodDisruptionBudget.
         # NOTE THE INCONSISTENCY, because it is a real trap in this chart and it
-        # is exactly the failure docs/architecture.md section 19 describes for
+        # is exactly the failure docs/decisions.md describes for
         # the ArgoCD chart.
         #
         # The admission controller takes its resources under
@@ -170,7 +169,7 @@ spec:
           #
           # Stated explicitly because it is also a bypass route. Anything that
           # can schedule a pod into an excluded namespace escapes the gate
-          # completely. See docs/architecture.md section 28.
+          # completely. See docs/security.md.
           excludeKyvernoNamespace: true
 
   destination:

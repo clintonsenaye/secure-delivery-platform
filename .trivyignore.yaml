@@ -24,7 +24,7 @@ misconfigurations:
       validation rule hard rejects 0.0.0.0/0. An open Kubernetes API is not
       configurable in this repository. The production answer is
       endpoint_public_access = false, reached through a bastion or a site to site
-      VPN, and that is documented in docs/architecture.md.
+      VPN, and that choice is recorded in docs/decisions.md.
 
   - id: AVD-AWS-0039
     paths:
@@ -75,4 +75,4 @@ misconfigurations:
       is the attack immutability exists to prevent. Every application tag remains
       immutable, and the dev environment is untouched and still fully IMMUTABLE
       because the exclusion list defaults to empty. Argued in full in
-      docs/architecture.md section 26.
+      docs/pipeline.md.

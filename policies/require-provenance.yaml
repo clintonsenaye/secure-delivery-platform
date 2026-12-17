@@ -79,7 +79,7 @@ spec:
           mutateDigest: true
 
           # Same 12 hour ECR token as the signature policy. See that file, and
-          # docs/architecture.md section 27, for why this row exists on kind and
+          # docs/security.md, for why this row exists on kind and
           # disappears on EKS.
           imageRegistryCredentials:
             allowInsecureRegistry: false
@@ -94,7 +94,7 @@ spec:
             # both makes the API server emit a deprecation warning on every
             # apply. Warnings that appear on every apply are warnings nobody
             # reads, which matters more than usual in a file whose failure to
-            # apply is the subject of section 31.
+            # apply is the subject of docs/decisions.md.
             - type: https://slsa.dev/provenance/v1
 
               attestors:
@@ -182,7 +182,7 @@ spec:
           #
           # and ArgoCD reports the application Missing while the workload it was
           # supposed to gate starts perfectly happily. That is exactly what
-          # happened, and docs/architecture.md section 31 is about why that
+          # happened, and docs/decisions.md is about why that
           # failure mode is worse than a policy that merely refuses everything.
           #
           # `failureAction` has lived here since Kyverno v1.13 at least; it has

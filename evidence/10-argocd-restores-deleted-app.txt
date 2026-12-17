@@ -1,0 +1,24 @@
+ArgoCD restores the demo app after it is deleted by hand.
+Captured 2026-12-17 01:38:13 UTC on a local kind cluster.
+
+$ kubectl get deployment demo-app -n demo
+NAME       READY   UP-TO-DATE   AVAILABLE   AGE
+demo-app   2/2     2            2           19m
+
+Deleted at 01:38:13
+$ kubectl delete deployment demo-app -n demo
+deployment.apps "demo-app" deleted from demo namespace
+
+Deployment back after 1 seconds
+deployment "demo-app" successfully rolled out
+All pods ready after 3 seconds
+
+$ kubectl get deployment demo-app -n demo
+NAME       READY   UP-TO-DATE   AVAILABLE   AGE
+demo-app   2/2     2            2           3s
+
+$ kubectl get pods -n demo
+NAME                       READY   STATUS    RESTARTS   AGE
+demo-app-5cc944765-hsgls   1/1     Running   0          3s
+demo-app-5cc944765-pjd2r   1/1     Running   0          3s
+

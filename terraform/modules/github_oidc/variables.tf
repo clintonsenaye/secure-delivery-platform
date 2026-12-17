@@ -27,7 +27,7 @@ variable "github_repository" {
 # Immutable identifiers.
 #
 # These two variables are why the trust policy works at all. Read
-# docs/architecture.md section 29 before changing either of them.
+# docs/pipeline.md before changing either of them.
 ##############################################################################
 
 variable "github_owner_id" {
@@ -75,7 +75,7 @@ variable "github_repository_id" {
     is refused and the pipeline cannot reach AWS at all.
 
     The full argument, the attack this prevents, and how it was diagnosed are in
-    docs/architecture.md section 29.
+    docs/pipeline.md.
   EOT
   type        = string
 
