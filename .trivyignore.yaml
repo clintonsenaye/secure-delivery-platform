@@ -23,10 +23,3 @@ misconfigurations:
     statement: >-
       The state bucket uses free AWS encryption, not our own key. A key would
       cost money for every read and write. The bucket also blocks public access.
-
-  - id: AVD-AWS-0031
-    paths:
-      - "modules/registry/main.tf"
-    statement: >-
-      Trivy does not know the setting IMMUTABLE_WITH_EXCLUSION. Image tags cannot
-      be reused. Only tags for signing data (sha256-*) can change.

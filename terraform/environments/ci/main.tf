@@ -14,10 +14,6 @@ module "registry" {
 
   repository_name = "${local.name_prefix}/app"
 
-  # Image tags cannot be reused. Only signing data (sha256-*) can change.
-  image_tag_mutability = "IMMUTABLE_WITH_EXCLUSION"
-  changeable_tags      = ["sha256-*"]
-
   max_images = 30
 
   # Refuse to delete the registry while it still holds images.

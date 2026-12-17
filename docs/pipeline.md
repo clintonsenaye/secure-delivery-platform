@@ -103,8 +103,7 @@ second, read-only identity to preview Terraform changes.
 | Rule | Effect |
 |---|---|
 | Image tags cannot be reused | `sha-abc123` always means the same image |
-| Tags starting `sha256-` can change | Room for signing data, which is tied to one digest |
-| Old images are deleted automatically | The newest 30 are kept, and signing tags are counted separately |
+| Old images are deleted automatically | The newest 30 are kept. Signatures are deleted with their image |
 
 ## What the guard checks
 

@@ -44,7 +44,7 @@ env:
   # The repository name in ECR
   ECR_REPOSITORY_NAME: secure-delivery-ci/app
 
-  # Must match app_tag_prefixes in terraform/environments/ci/main.tf.
+  # Must match tagPrefixList in terraform/modules/registry/main.tf.
   IMAGE_TAG_PREFIX: sha-
 
 jobs:
