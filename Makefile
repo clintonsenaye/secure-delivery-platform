@@ -1,24 +1,15 @@
-##############################################################################
-# secure-delivery-platform
+# Commands for this project. Run `make help` to list them.
 #
-# Run `make help` for the full target list.
-#
-# COST WARNING: `make apply ENV=dev` creates real, chargeable AWS resources at
-# roughly $0.18/hour, about $130/month if left running. Run `make destroy
-# ENV=dev` when you have finished. `make up` (kind) is free and is the intended
-# daily workflow.
-#
-# `make apply ENV=ci` is the chapter 3 supply chain footprint: an ECR repository,
-# the GitHub OIDC identity provider and two IAM roles. No cluster, no VPC, no NAT
-# gateway. Roughly a penny a month, and it is meant to be applied once and LEFT
-# UP, because it holds the signed images running pods reference by digest.
-##############################################################################
+# Costs:
+#   make up              free, runs on your machine
+#   make apply ENV=ci    about $0.01 a month, leave it running
+#   make apply ENV=dev   about $0.18 an hour, destroy it when you finish
 
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-# Environment to act on. Override on the command line: make plan ENV=prod
+# The environment to use, for example: make plan ENV=prod
 ENV ?= dev
 
 TF_DIR        := terraform/environments/$(ENV)
@@ -27,60 +18,38 @@ MODULES_DIR   := terraform/modules
 KIND_CONFIG   := kind/kind-cluster.yaml
 KIND_CLUSTER  := secure-delivery
 
-# GitOps. Chapter 2. All of this runs on kind and costs nothing.
-#
-# The chart version is pinned rather than floating, for the same reason
-# .terraform.lock.hcl is committed: an install that resolves to whatever is
-# newest on the day it runs is not reproducible. Check for newer releases with:
-#   helm search repo argo/argo-cd --versions
+# ArgoCD
 ARGOCD_NS         := argocd
 ARGOCD_CHART_VER  := 10.2.3
 ARGOCD_VALUES     := platform/argocd/values.yaml
 ARGOCD_ROOT_APP   := platform/bootstrap/root-app.yaml
 ARGOCD_HELM_REPO  := https://argoproj.github.io/argo-helm
 
-# The demo application.
-#
-# CHAPTER 3 CHANGED HOW THIS ARRIVES. In chapter 2 the image was built on this
-# laptop and side-loaded into the kind nodes with `kind load docker-image`, and
-# nothing verified those bytes. There is no side-load target any more. The image
-# now comes from ECR, built and signed by
-# .github/workflows/build-sign-attest.yml, and referenced by digest in
-# platform/manifests/demo-app/deployment.yaml.
-#
-# APP_DIR survives because the bypass demonstration in docs/demonstrations.md
-# builds a rogue image locally, on purpose, to prove Kyverno rejects it.
+# Demo app
 APP_DIR       := app/src
 DEMO_NS       := demo
 DEMO_MANIFEST := platform/manifests/demo-app/deployment.yaml
 
-# Supply chain. Chapter 3.
-#
-# The Kyverno chart version is NOT set here. It is pinned in
-# platform/apps/kyverno/application.yaml, which is the single source of truth,
-# because ArgoCD is what installs it. A second copy in this file would be a
-# second thing to forget to update.
+# Kyverno and image signing. The Kyverno version is set in
+# platform/apps/kyverno/application.yaml.
 KYVERNO_NS        := kyverno
 POLICY_DIR        := policies
 ECR_PULL_SECRET   := ecr-pull
 CI_TF_DIR         := terraform/environments/ci
 
-# The placeholder digest committed to deployment.yaml before the pipeline has
-# ever run. `make argocd-up` warns when it is still present.
+# In the deployment file until the first image is built.
 PLACEHOLDER_DIGEST := sha256:0000000000000000000000000000000000000000000000000000000000000000
 
-# Host ports for port-forwarding. NOT 8080 or 8443: the kind node already binds
-# those on this host, see kind/kind-cluster.yaml.
+# Ports on your machine. The kind cluster already uses 8080 and 8443.
 ARGOCD_PORT  := 8081
 DEMO_PORT    := 8082
 
 KUBECTL := kubectl --context kind-$(KIND_CLUSTER)
 
-# Terraform is quieter and safer when it knows it is not attached to a terminal
-# for anything it might otherwise prompt about.
+# Never ask for input.
 TF_INPUT_FALSE := -input=false
 
-# Colours, only when stdout is a terminal.
+# Use colours only in a terminal.
 ifneq (,$(findstring xterm,$(TERM)))
 	BOLD  := $(shell tput bold)
 	RED   := $(shell tput setaf 1)
@@ -104,9 +73,7 @@ endif
         ci-config ecr-login kyverno-status check-policies verify-running-image \
         supply-chain-status
 
-##############################################################################
 # Help
-##############################################################################
 
 help: ## Show this help
 	@echo ""
@@ -140,9 +107,7 @@ help: ## Show this help
 	@echo "  $(RED)prod is plan only.$(RESET) apply and destroy are refused."
 	@echo ""
 
-##############################################################################
-# Local kind cluster. Free. This is the daily workflow.
-##############################################################################
+# Local cluster
 
 up: ## Create the local kind cluster
 	@command -v kind >/dev/null 2>&1 || { \
@@ -187,13 +152,7 @@ kubeconfig: check-env ## Point kubectl at the EKS cluster for ENV
 	  --region "$$(cd $(TF_DIR) && terraform output -raw aws_region)" \
 	  --name   "$$(cd $(TF_DIR) && terraform output -raw cluster_name)"
 
-##############################################################################
-# GitOps. Chapter 2. Runs entirely on kind and costs nothing.
-#
-# The security argument, in one sentence: nothing outside this cluster holds a
-# credential that can write to it, because the cluster pulls from Git rather
-# than a pipeline pushing to the cluster. See docs/security.md.
-##############################################################################
+# ArgoCD
 
 argocd-up: check-cluster ## Install ArgoCD and bootstrap the root app
 	@command -v helm >/dev/null 2>&1 || { \
@@ -332,13 +291,8 @@ argocd-down: check-cluster ## Remove ArgoCD and everything it manages. CONFIRM=y
 	-@$(KUBECTL) delete applications --all -n $(ARGOCD_NS) --timeout=180s
 	-@helm uninstall argocd --namespace $(ARGOCD_NS) --kube-context kind-$(KIND_CLUSTER)
 	-@$(KUBECTL) delete namespace $(ARGOCD_NS) --ignore-not-found --timeout=120s
-	@# Chapter 3. Deleting the kyverno Application removes the chart's resources,
-	@# but the admission webhook configurations are registered by Kyverno at
-	@# runtime rather than by the chart, so they can outlive it. An orphaned
-	@# webhook with failurePolicy: Fail pointing at a service that no longer
-	@# exists makes the whole cluster refuse admissions, which looks like a
-	@# broken cluster rather than a leftover. Removing them explicitly is cheap
-	@# insurance against a very confusing five minutes.
+	@# Kyverno creates these itself, so they must be removed by hand. If
+	@# left behind, they block new pods.
 	-@$(KUBECTL) delete validatingwebhookconfiguration,mutatingwebhookconfiguration \
 	  -l webhook.kyverno.io/managed-by=kyverno --ignore-not-found --timeout=60s
 	-@$(KUBECTL) delete namespace $(KYVERNO_NS) --ignore-not-found --timeout=120s
@@ -348,18 +302,7 @@ argocd-down: check-cluster ## Remove ArgoCD and everything it manages. CONFIRM=y
 	@echo "terraform/environments/ci, they cost about a penny a month, and they"
 	@echo "hold the signed images this cluster ran. Leave them."
 
-##############################################################################
-# Supply chain. Chapter 3.
-#
-# The claim: the cluster will not run an image unless it can prove that this
-# repository's pipeline built it, from this repository's source, and that nobody
-# has touched the bytes since.
-#
-# Almost all of this runs on kind and costs nothing. The only real AWS footprint
-# is ENV=ci, which is ECR plus an OIDC provider plus two IAM roles, at roughly a
-# penny a month and with no cluster involved. See docs/security.md
-# for exactly where that boundary falls and why it is drawn there.
-##############################################################################
+# Image signing and the guard
 
 ci-config: ## Print the GitHub repository variables and policy values to set
 	@test -d $(CI_TF_DIR)/.terraform || { \
@@ -465,9 +408,7 @@ ecr-login: check-cluster ## Refresh the 12 hour ECR credential in the demo and k
 	     --docker-password="$$password" \
 	     --dry-run=client -o yaml | $(KUBECTL) apply -f - ; \
 	 done
-	@# Kyverno caches registry clients, so a refreshed secret is not picked up
-	@# until the admission controller reconnects. Restarting it is cheap and
-	@# avoids a class of "I refreshed the token and it still fails" confusion.
+	@# Restart Kyverno so that it uses the new login.
 	@if $(KUBECTL) get deploy -n $(KYVERNO_NS) -l app.kubernetes.io/component=admission-controller \
 	     -o name 2>/dev/null | grep -q .; then \
 	  echo ""; \
@@ -479,18 +420,8 @@ ecr-login: check-cluster ## Refresh the 12 hour ECR credential in the demo and k
 	@echo "$(GREEN)ECR credential refreshed.$(RESET)"
 
 check-policies: check-cluster ## Fail loudly if the admission gate is not actually installed
-	@##########################################################################
-	@# THIS TARGET EXISTS BECAUSE OF A REAL INCIDENT. See docs/decisions.md.
-	@#
-	@# Both ClusterPolicies were rejected by the API server for a schema error,
-	@# ArgoCD reported the application Missing, and the demo workload started
-	@# anyway with no admission control in front of it at all.
-	@#
-	@# Nothing looked wrong. The pods were Running, the demo app served traffic,
-	@# and `kubectl get pods` was entirely green. A gate that is absent and a
-	@# gate that is passing produce the identical observation from every angle
-	@# except the one nobody thinks to check: whether the gate is there.
-	@##########################################################################
+	@# If the policies are missing, everything still looks healthy. So check
+	@# for them.
 	@if ! $(KUBECTL) get crd clusterpolicies.kyverno.io >/dev/null 2>&1; then \
 	  echo "$(RED)FAIL: Kyverno is not installed.$(RESET) The ClusterPolicy CRD does not exist."; \
 	  echo ""; \
@@ -605,14 +536,7 @@ supply-chain-status: check-cluster ## One screen: policies, running image, and i
 	@echo "  The evidence is: make verify-running-image"
 	@echo ""
 
-##############################################################################
-# Terraform.
-#
-# ENV=ci   ECR, the GitHub OIDC provider and two IAM roles. ~$$0.01/month.
-#          No cluster. Apply once and leave it up.
-# ENV=dev  A whole EKS environment. ~$$0.18/hour. Destroy it the same session.
-# ENV=prod Plan only. Never applied.
-##############################################################################
+# Terraform
 
 bootstrap: ## One time: create the S3 remote state bucket
 	@echo "$(BOLD)Creating the Terraform state backend.$(RESET)"
@@ -749,9 +673,7 @@ cost: ## Print the running cost estimate
 	@echo "  you are not using it."
 	@echo ""
 
-##############################################################################
-# Quality gates
-##############################################################################
+# Checks
 
 lint: lint-tf lint-yaml lint-ansible lint-policies scan ## Run every check
 	@echo ""
@@ -793,18 +715,8 @@ lint-yaml: ## yamllint over Ansible, kind, platform, policies and workflows
 
 lint-policies: ## Validate policies/ against the live Kyverno API (server-side dry run)
 	@echo "$(BOLD)==> kubectl apply --dry-run=server over $(POLICY_DIR)/$(RESET)"
-	@##########################################################################
-	@# THE CHECK THAT WOULD HAVE CAUGHT IT. See docs/decisions.md.
-	@#
-	@# Both policies once shipped with `failureAction` one nesting level too
-	@# high. Offline schema validation passed, because the validator only
-	@# rejected unknown fields at the top level of the document. The API server
-	@# does not have that weakness: it decodes strictly, at every depth, using
-	@# the CRD the running Kyverno actually installed.
-	@#
-	@# So the authoritative check is not a schema file downloaded from a release
-	@# tag. It is asking the cluster that will run the policy.
-	@##########################################################################
+	@# Ask the cluster to check the policies, because it finds mistakes that
+	@# offline tools miss.
 	@if ! command -v kubectl >/dev/null 2>&1; then \
 	  echo "$(AMBER)SKIPPED: kubectl not installed.$(RESET)"; \
 	elif ! $(KUBECTL) cluster-info >/dev/null 2>&1; then \
@@ -830,19 +742,8 @@ lint-ansible: ## ansible-lint over the playbook and role
 	  echo "$(AMBER)SKIPPED: ansible-lint not installed.$(RESET)  pipx install ansible-lint"; \
 	fi
 
-##############################################################################
-# Infrastructure as code security scanning
-#
-# This project verifies container images from chapter 3 onwards. It would be
-# inconsistent not to hold its own Terraform to the same standard, so the same
-# gate runs against the infrastructure that defines the platform.
-#
-# Both scanners run. They overlap but do not agree: Checkov has deeper AWS
-# specific policy coverage, Trivy is faster and also finds secrets. Findings that
-# are deliberate decisions are suppressed inline with a #checkov:skip comment
-# carrying a written reason, so a suppression is a documented argument rather
-# than a silent exclusion.
-##############################################################################
+# Security scans of the Terraform code. Accepted findings are marked with
+# checkov:skip and a reason.
 
 scan: scan-checkov scan-trivy ## Run all IaC security scanners
 
@@ -870,9 +771,7 @@ scan-trivy: ## Trivy config scan over terraform/ and secret scan over the repo
 	  echo "  https://trivy.dev/latest/getting-started/installation/"; \
 	fi
 
-##############################################################################
 # Helpers
-##############################################################################
 
 check-env:
 	@case "$(ENV)" in \

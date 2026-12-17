@@ -1,16 +1,9 @@
-// A deliberately small HTTP service.
+// A small web service used to demonstrate the platform.
 //
-// It exists so the platform around it has something real to deliver. It is
-// boring on purpose: the platform is the portfolio, not the application. There
-// is no database, no framework and no configuration file. Everything it needs
-// arrives as an environment variable set by the Deployment manifest in Git.
-//
-// Four endpoints:
-//
-//	/          a greeting, the version, and the pod serving it
-//	/healthz   liveness and readiness
-//	/version   provenance: what commit built this binary, and what it hashes to
-//	/metrics   Prometheus exposition
+// /         greeting and version
+// /healthz  health check
+// /version  which code built this app
+// /metrics  numbers for Prometheus
 package main
 
 import (
@@ -35,9 +28,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// Injected at link time by the Dockerfile with -ldflags -X. The defaults are
-// deliberately ugly so that a binary built outside the documented build path
-// announces itself as such rather than quietly claiming to be a real release.
+// Filled in when the app is built. See the Dockerfile.
 var (
 	version   = "dev"
 	gitCommit = "unknown"
@@ -62,16 +53,8 @@ var (
 	}, []string{"version", "git_commit", "build_time"})
 )
 
-// binarySHA256 hashes the running executable through /proc/self/exe.
-//
-// This is the one provenance claim the application can make entirely on its
-// own, without trusting an environment variable that something else set. In
-// chapter 3 it becomes checkable: the signature covers the image, the image
-// contains this binary, and this is the binary's digest as computed by the
-// binary itself while running.
-//
-// Computed once, lazily, because hashing a few megabytes on every request would
-// be silly.
+// binarySHA256 returns the fingerprint of the running program. It is worked out
+// once, then reused.
 var binarySHA256 = sync.OnceValue(func() string {
 	f, err := os.Open("/proc/self/exe")
 	if err != nil {
@@ -86,9 +69,7 @@ var binarySHA256 = sync.OnceValue(func() string {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 })
 
-// env reads an environment variable, falling back to a default. Every value the
-// service needs comes through here, which means every value is visible in the
-// Deployment manifest in Git rather than baked into the image.
+// env reads an environment variable, or returns the fallback if it is not set.
 func env(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -96,9 +77,7 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-// instrument wraps a handler so every response is counted and timed. It records
-// the status code, which needs a small ResponseWriter wrapper because the
-// standard one does not expose what was written.
+// instrument counts and times every response.
 func instrument(path string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -136,9 +115,7 @@ func main() {
 
 	mux := http.NewServeMux()
 
-	// The pod name is on the greeting deliberately. It is what makes the
-	// self-healing demonstration visible: delete the Deployment, and the name
-	// on this page changes when ArgoCD rebuilds it from Git.
+	// The pod name shows when a new pod has taken over.
 	mux.HandleFunc("/", instrument("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			http.NotFound(w, r)
@@ -154,11 +131,7 @@ func main() {
 		fmt.Fprintln(w, "ok")
 	}))
 
-	// Provenance. In chapter 2 image_digest is honest about being unset,
-	// because the image is side-loaded into kind rather than pulled by digest
-	// from a registry. Chapter 3 sets IMAGE_DIGEST to the digest that was
-	// actually signed, and this endpoint becomes the visible proof that what is
-	// running is what was verified at admission.
+	// IMAGE_REF and IMAGE_DIGEST are set in the Deployment.
 	mux.HandleFunc("/version", instrument("/version", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		enc := json.NewEncoder(w)
@@ -176,8 +149,7 @@ func main() {
 		})
 	}))
 
-	// Not instrumented. Scraping the metrics endpoint should not itself move
-	// the metrics, or every scrape changes what the next scrape reports.
+	// Not counted, so that reading the metrics does not change them.
 	mux.Handle("/metrics", promhttp.Handler())
 
 	srv := &http.Server{
@@ -189,10 +161,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 
-	// Graceful shutdown. Kubernetes sends SIGTERM and then waits out the
-	// termination grace period before SIGKILL. Draining in that window is what
-	// stops a rolling update from dropping in-flight requests, which matters
-	// here because both demonstrations roll the pods on camera.
+	// When asked to stop, finish open requests first.
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 

@@ -23,12 +23,7 @@ variable "github_repository" {
   }
 }
 
-##############################################################################
-# Immutable identifiers.
-#
-# These two variables are why the trust policy works at all. Read
-# docs/pipeline.md before changing either of them.
-##############################################################################
+# Permanent ID numbers from GitHub
 
 variable "github_owner_id" {
   description = <<-EOT
@@ -123,9 +118,7 @@ variable "ecr_repository_arns" {
   }
 }
 
-##############################################################################
-# The read only plan role. Optional.
-##############################################################################
+# The read-only role
 
 variable "create_plan_role" {
   description = "Create a second, read only role for `terraform plan` on pull requests. Separate from the push role so a plan can never push an image."
@@ -173,9 +166,7 @@ variable "max_session_duration" {
   }
 }
 
-##############################################################################
-# The OIDC provider itself
-##############################################################################
+# The GitHub identity provider
 
 variable "create_oidc_provider" {
   description = <<-EOT

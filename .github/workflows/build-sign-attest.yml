@@ -1,62 +1,12 @@
 ---
-##############################################################################
-# build-sign-attest
-## Pipeline first executed against main on 6 August 2026.
-# Chapter 3. The pipeline that lets the cluster refuse everything else.
+# Builds, scans and signs the demo app image, then proposes the new version.
 #
-# THE CLAIM THIS WORKFLOW EXISTS TO BACK UP:
+# gate:   scans the code. Runs on every pull request. Has no cloud access.
+# build:  builds, scans and signs the image. Runs only on main.
+# deploy: opens a pull request with the new image digest.
 #
-#   The cluster will not run an image unless it can prove that THIS repository's
-#   pipeline built it, from THIS repository's source, and that nobody has touched
-#   the bytes since.
-#
-# Signing is the easy half. The half that matters is the gate, and the gate is in
-# policies/. This file produces the evidence the gate checks.
-#
-# THREE JOBS, THREE DIFFERENT SETS OF PERMISSIONS.
-#
-#   gate    scans. Runs on every pull request. Holds NO cloud credential at all.
-#   build   builds, pushes, signs, attests. Runs only on main.
-#   deploy  opens a PULL REQUEST recording the digest. Cannot merge it.
-#
-# Splitting them is not tidiness. A pull request run receives an OIDC subject
-# claim ending in `:pull_request`, and the IAM trust policy in
-# terraform/modules/github_oidc only accepts one ending in `:ref:refs/heads/main`.
-# (Both claims begin with the repository's immutable identifier form,
-# `repo:OWNER@OWNER-ID/NAME@REPO-ID`. See docs/pipeline.md.)
-# So a pull request CANNOT obtain AWS credentials. That is enforced by the shape
-# of the claim rather than by an `if` in this file, which is the stronger place
-# to enforce it: an `if` can be edited in the same pull request it is meant to
-# constrain.
-#
-# EVERY ACTION IS PINNED TO A FULL COMMIT SHA.
-#
-# `actions/checkout@v4` is a mutable tag. A tag is a pointer, and pointers move.
-# A supply chain security pipeline that trusts mutable tags for its own
-# dependencies is arguing against itself, and it is the first thing anyone
-# reading this file should check. The version number is in the trailing comment
-# so the pin is still readable; the SHA is what is enforced.
-#
-# WHAT NEEDS TO BE CONFIGURED, ONCE
-#
-#   Repository variable AWS_ROLE_ARN   `make ci-config` prints it after
-#                                      `make apply ENV=ci`
-#   Repository variable AWS_REGION     optional, defaults to eu-west-2
-#
-# THERE IS NO REPOSITORY SECRET. NOT ONE. That is not an accident and it is not
-# a gap: it is the property chapters 1 and 2 spent their whole length building,
-# and chapter 3 declined to spend it.
-#
-# There is no AWS access key, because JOB 2 proves its identity instead of
-# presenting one. There is no signing key, because JOB 2 signs keylessly. And
-# there is no token for the deploy job beyond the GITHUB_TOKEN GitHub mints for
-# the run, which expires with it.
-#
-# The cost of that last one is a manual step, explained at the end of JOB 3, and
-# it was chosen deliberately over storing a GitHub App private key. See
-# docs/decisions.md for why this is the right
-# one at this volume and the wrong one at scale.
-##############################################################################
+# Needs two repository variables: AWS_ROLE_ARN and AWS_REGION (optional). There
+# are no stored secrets. See docs/pipeline.md.
 
 name: build-sign-attest
 
@@ -64,42 +14,8 @@ on:
   push:
     branches: [main]
     paths-ignore:
-      # THE LOOP GUARD, AND IT IS NOW THE ONLY AUTOMATIC ONE. READ THIS BEFORE
-      # CHANGING THE LIST BELOW.
-      #
-      # The deploy job records the new image digest in platform/manifests/.
-      # Without this filter, that change reaching main triggers another build,
-      # which produces another digest, which triggers another build. The
-      # BUILD_TIME build argument means every rebuild produces different bytes
-      # and therefore a different digest, so the loop does not converge.
-      #
-      # This comment used to say there were two independent guards, the second
-      # being that GitHub does not trigger workflows from pushes made with
-      # GITHUB_TOKEN. THAT GUARD IS GONE. Since main became protected, the
-      # digest arrives by a pull request that a human merges, and a human merge
-      # triggers workflows exactly as it should.
-      #
-      # What still works: for a push to an existing branch GitHub takes a
-      # two-dot diff between the old and new tip, so merging a deploy pull
-      # request presents exactly one changed file, which is matched here, and no
-      # build starts. That holds for merge, squash and rebase merges alike,
-      # because the deploy branch always carries exactly one commit touching
-      # exactly this path.
-      #
-      # Where it fails open, both documented by GitHub: a push carrying more
-      # than 1,000 commits, and a diff that times out. Neither is reachable by
-      # this pipeline's own commits.
-      #
-      # The practical backstop is that every iteration of a runaway loop would
-      # need a human to merge a pull request, so it cannot run away unattended.
-      # IF AUTO-MERGE IS EVER ENABLED ON DEPLOY PULL REQUESTS, THAT BACKSTOP
-      # DISAPPEARS AND THIS NEEDS A SECOND, EXPLICIT GUARD.
-      #
-      # One related trap worth not tidying into existence: a workflow skipped by
-      # path filtering leaves its checks Pending, which blocks any pull request
-      # requiring them. The `pull_request` trigger below deliberately carries no
-      # path filter, which is why the gate always runs on a deploy pull request
-      # and can actually satisfy the required check.
+      # Important: merging a deploy pull request changes this folder. Without
+      # this line, each merge would start another build, in an endless loop.
       - 'platform/manifests/**'
       - 'docs/**'
       - 'evidence/**'
@@ -108,42 +24,25 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Deny by default, then grant per job. The workflow level default in GitHub is
-# to hand every job a broad token; setting it to {} here means a job that
-# forgets to declare what it needs gets nothing rather than everything.
+# No permissions by default. Each job asks for only what it needs.
 permissions: {}
 
 concurrency:
-  # Two merges landing close together would otherwise race to rewrite the same
-  # line of deployment.yaml, and the loser would quietly overwrite the winner.
-  #
-  # cancel-in-progress is FALSE on purpose. Cancelling a half finished run could
-  # leave an image pushed and signed but never recorded in Git, which is
-  # confusing rather than dangerous, and the queue here is never long.
+  # Run one build at a time, so two builds cannot overwrite each other.
   group: build-sign-attest-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
 
-  # The repository name inside ECR. The registry host is not written here: it
-  # embeds the AWS account ID and is discovered at run time from the ECR login
-  # step, so this file needs no account specific configuration.
+  # The repository name in ECR
   ECR_REPOSITORY_NAME: secure-delivery-ci/app
 
-  # Matches app_tag_prefixes in terraform/environments/ci/main.tf. If you change
-  # one, change the other, or the ECR lifecycle policy stops counting your
-  # application images and the catch-all rule takes over.
+  # Must match app_tag_prefixes in terraform/environments/ci/main.tf.
   IMAGE_TAG_PREFIX: sha-
 
 jobs:
-  ##########################################################################
-  # JOB 1: gate
-  #
-  # Runs on every pull request and every push. Holds no cloud credential.
-  # Nothing downstream runs if this fails, so a leaked secret never reaches a
-  # build, let alone a registry.
-  ##########################################################################
+  # Job 1: scan the code
   gate:
     name: Secret and vulnerability gate
     runs-on: ubuntu-latest
@@ -156,31 +55,18 @@ jobs:
       - name: Checkout, with full history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # fetch-depth: 0 IS LOAD BEARING.
-          #
-          # The default is a shallow clone of one commit. Gitleaks would then
-          # scan that single commit, find nothing, and report success. A secret
-          # committed last March and removed in April is still in the history and
-          # still valid; the whole reason to scan history rather than the working
-          # tree is that `git rm` does not unpublish anything.
+          # Fetch the full history, so deleted secrets are found too.
           fetch-depth: 0
 
       - name: Install gitleaks, verifying the download
         env:
-          # Pinned, and the checksum is checked. The upstream gitleaks binary is
-          # used directly rather than the marketplace action, for two reasons:
-          # the action is proprietary and requires a licence key for
-          # organisation owned repositories, and running the binary means one
-          # fewer piece of third party JavaScript executing with access to this
-          # job's token.
+          # Fixed version, checked against its checksum
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
         run: |
           set -euo pipefail
           url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl --fail --silent --show-error --location --retry 3 -o gitleaks.tar.gz "$url"
-          # Verifying the checksum of your secret scanner is not paranoia in a
-          # chapter about verifying artefacts. It would be odd not to.
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check --strict -
           tar -xzf gitleaks.tar.gz gitleaks
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
@@ -190,9 +76,7 @@ jobs:
       - name: Gitleaks secret scan over the whole history
         run: |
           set -euo pipefail
-          # --redact so a finding does not print the secret into a public build
-          # log, which would publish it far more effectively than the commit did.
-          # --log-opts=--all covers every ref, not just the checked out branch.
+          # --redact keeps any secret it finds out of the public log.
           gitleaks git . \
             --redact \
             --verbose \
@@ -204,48 +88,27 @@ jobs:
         with:
           scan-type: fs
           scan-ref: .
-          # vuln reads go.sum and reports known CVEs in dependencies.
-          # secret is a second, differently implemented opinion alongside
-          # gitleaks. They disagree often enough to be worth running both, which
-          # is the same argument docs/security.md makes for
-          # running Checkov and Trivy over the Terraform.
+          # Look for known weaknesses in packages, and for secrets.
           scanners: vuln,secret
           severity: HIGH,CRITICAL
           exit-code: '1'
-          # STRICT HERE, deliberately. Unlike the image scan below, this one does
-          # not pass --ignore-unfixed: a vulnerable dependency with no upstream
-          # fix is still a decision someone should make consciously, and the
-          # place to record that decision is .trivyignore.yaml, which is the
-          # accepted risk register this project already keeps.
+          # Accepted findings are listed in this file, with reasons.
           trivyignores: .trivyignore.yaml
 
-  ##########################################################################
-  # JOB 2: build
-  #
-  # Builds, pushes, scans, attests and signs. This is the only job that ever
-  # holds an AWS credential, and that credential is a one hour STS session
-  # obtained by proving identity, not a stored key.
-  ##########################################################################
+  # Job 2: build, scan and sign the image
   build:
     name: Build, sign and attest
     needs: gate
-    # Belt to the trust policy's braces. Even if this condition were removed, a
-    # pull request run could not assume the AWS role.
+    # Never build from a pull request.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
     permissions:
-      # The OIDC token. Used TWICE and for two different purposes, which is the
-      # neat part of this design:
-      #   1. exchanged with AWS STS for temporary credentials
-      #   2. presented to Fulcio to obtain a ten minute signing certificate
-      # The same proof of identity replaces both a stored cloud key and a stored
-      # signing key.
+      # Lets the job prove who it is, to AWS and to Sigstore.
       id-token: write
       contents: read
-      # Required by actions/attest-build-provenance to record the attestation
-      # against the repository.
+      # Lets the job record where the image came from.
       attestations: write
 
     outputs:
@@ -258,24 +121,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      ####################################################################
-      # STEP 2 of the chapter brief: authenticate to AWS with no stored key.
-      ####################################################################
       - name: Assume the AWS role via GitHub OIDC
         uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c  # v6.2.3
         with:
-          # There is no AWS_ACCESS_KEY_ID and no AWS_SECRET_ACCESS_KEY, here or
-          # in repository secrets. GitHub mints a short lived OIDC token
-          # asserting which repository, which branch and which workflow is
-          # running; AWS validates it against the registered identity provider
-          # and hands back a one hour session.
-          #
-          # This is exactly the mechanism chapter 1 used between the EKS cluster
-          # and IAM, pointed at GitHub instead. See docs/concepts.md.
+          # Short-lived access. No AWS key is stored.
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-          # Appears in CloudTrail, so an ECR push can be traced back to the exact
-          # workflow run that made it without correlating timestamps by hand.
+          # Shown in the AWS logs, so each push can be traced to this run.
           role-session-name: gha-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Log in to ECR
@@ -288,16 +140,7 @@ jobs:
           set -euo pipefail
           registry="${{ steps.ecr.outputs.registry }}"
           image="${registry}/${ECR_REPOSITORY_NAME}"
-          # Twelve characters rather than seven. Seven character abbreviations
-          # already collide in large repositories, and a tag that collides in an
-          # IMMUTABLE registry is a push that fails at three in the morning.
           tag="${IMAGE_TAG_PREFIX}$(git rev-parse --short=12 HEAD)"
-          # Linked into the binary and reported at /version. It also means a
-          # re-run of this workflow on the same commit produces different bytes
-          # and therefore a different digest, which happens to sidestep the one
-          # case where cosign would need to update an existing signature tag.
-          # Convenient rather than designed, and noted so it is not mistaken for
-          # a guarantee.
           built="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           {
             echo "image=${image}"
@@ -309,15 +152,6 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c  # v4.2.0
 
-      ####################################################################
-      # STEP 3: build, push, and capture the DIGEST.
-      #
-      # The digest is the only identifier used from this point on. The tag
-      # exists so a human can find the image in the console; nothing in the
-      # signing, attestation, verification or deployment path ever refers to
-      # it. See docs/concepts.md for why that distinction is
-      # the whole chapter.
-      ####################################################################
       - name: Build and push to ECR
         id: build
         uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a  # v7.3.0
@@ -325,24 +159,10 @@ jobs:
           context: app/src
           push: true
           tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
-          # One platform, so the push produces a single image manifest with a
-          # single digest. A multi platform build produces an image INDEX whose
-          # digest covers several manifests, and signing an index rather than an
-          # image is a subtly different thing that admission policies handle
-          # inconsistently. One architecture is what this project needs, so the
-          # complication is avoided rather than managed.
+          # One platform, so there is one image with one digest.
           platforms: linux/amd64
 
-          # BuildKit's own inline provenance and SBOM attestations are turned
-          # OFF, and this is not a step backwards.
-          #
-          # When they are on, BuildKit wraps the image in an index containing the
-          # image plus attestation manifests, which changes the digest that gets
-          # pushed and reintroduces the index problem above. This workflow
-          # generates its own SBOM with syft and its own provenance with the
-          # GitHub attestation action, both of which attach to the image by
-          # digest and are verifiable by Kyverno. Two sources of attestation
-          # would be one more than anyone can reason about.
+          # Off, because we add our own SBOM and provenance below.
           provenance: false
           sbom: false
 
@@ -354,20 +174,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      ####################################################################
-      # STEP 4: scan what was actually pushed, by digest.
-      #
-      # THE OBVIOUS OBJECTION: you pushed before you scanned, so a vulnerable
-      # image now exists in the registry.
-      #
-      # True, and accepted. Building into the local daemon and pushing
-      # afterwards does not compose cleanly with attestations, and the
-      # mitigation is complete rather than partial: if this step fails, the job
-      # fails, the digest is never written into platform/manifests/, and
-      # nothing deploys it. The image sits in ECR referenced by nothing and is
-      # expired by the lifecycle policy. An unreferenced image in a private
-      # registry is not a running workload.
-      ####################################################################
+      # If this fails, the image is never signed or deployed.
       - name: Trivy scan of the pushed image
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         with:
@@ -375,31 +182,13 @@ jobs:
           image-ref: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
           severity: HIGH,CRITICAL
           exit-code: '1'
-          # --ignore-unfixed, unlike the filesystem scan.
-          #
-          # A finding with no upstream patch cannot be acted on by this pipeline.
-          # Failing every build on it does not make the image safer; it makes the
-          # gate something people learn to bypass, and a control everyone routes
-          # around is worse than no control because it still reports green.
-          #
-          # The honest cost: an unfixed CRITICAL in the base image will not stop
-          # a deployment. The compensating controls are the distroless base,
-          # which has almost no packages to be vulnerable, and the fact that this
-          # is recorded here rather than discovered.
+          # Ignore weaknesses that have no fix yet.
           ignore-unfixed: true
 
       - name: Install cosign
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
 
-      ####################################################################
-      # STEP 5: SBOM, attached as a signed attestation.
-      #
-      # An SBOM in a build artifact is a file nobody reads. An SBOM attached to
-      # the image as a signed attestation is a claim that travels with the
-      # artefact and can be verified by whoever ends up running it. When the
-      # next log4j happens, the question "are we affected" becomes a query
-      # against the registry rather than an investigation.
-      ####################################################################
+      # An SBOM is a list of everything inside the image.
       - name: Generate the CycloneDX SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610  # v0.24.0
         with:
@@ -415,78 +204,31 @@ jobs:
           IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          # Keyless. No --key argument, because there is no key. cosign generates
-          # an ephemeral keypair in memory, presents this job's OIDC token to
-          # Fulcio, receives a ten minute certificate binding the public key to
-          # this workflow's identity, signs, records the event in Rekor, and
-          # discards the private key. See docs/concepts.md.
+          # Attach the SBOM to the image and sign it.
           cosign attest \
             --type cyclonedx \
             --predicate sbom.cdx.json \
             "${IMAGE_REF}"
 
-      ####################################################################
-      # STEP 6: sign the image itself, by digest.
-      ####################################################################
       - name: Cosign keyless signature
         env:
           COSIGN_YES: 'true'
           IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          # BY DIGEST. Never by tag.
-          #
-          # Signing a tag signs a NAME. Tomorrow that name can point at different
-          # bytes and the verification of the name still passes, so the signature
-          # answers a question nobody asked. Chapter 2 demonstrated the same
-          # class of bug without an attacker: rebuilding under the tag 0.1.0 left
-          # the manifest unchanged, so the cluster changed nothing and the pods
-          # kept serving the old binary while reporting Synced and Healthy.
-          #
-          # A digest cannot be repointed, because it IS the content.
+          # Sign the digest, not the tag. A tag can move. A digest cannot.
           cosign sign "${IMAGE_REF}"
 
-      ####################################################################
-      # STEP 7: SLSA build provenance.
-      #
-      # The signature says WHO built it. The provenance says WHAT was built and
-      # FROM WHERE: repository, commit, workflow, runner, timestamp, in a
-      # structured format a policy can read rather than a human.
-      #
-      # It is generated by the build platform rather than by this file, which
-      # is the property that makes it worth anything. A provenance document a
-      # workflow writes about itself is a self assessment.
-      #
-      # Because this repository is PUBLIC, GitHub signs the attestation with the
-      # public good Sigstore instance, so it lands in the public Rekor
-      # transparency log and can be verified by anyone, with no GitHub
-      # credential. A private repository would use GitHub's internal Fulcio
-      # instead, and the Kyverno policy would need to trust that instead.
-      ####################################################################
+      # Provenance records which code and workflow built the image.
       - name: Generate SLSA build provenance
         uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373  # v4.1.1
         with:
           subject-name: ${{ steps.meta.outputs.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
-          # Stores the attestation alongside the image in ECR as well as in
-          # GitHub's attestation store. Kyverno reads it from the registry: the
-          # cluster has no GitHub credential and, per chapter 2, is never given
-          # one.
+          # Store it beside the image, where Kyverno can read it.
           push-to-registry: true
 
-      ####################################################################
-      # VERIFY OUR OWN WORK BEFORE ANYTHING DEPENDS ON IT.
-      #
-      # This step is not ceremony. Without it, a mismatch between what the
-      # pipeline signs and what the cluster expects surfaces as pods that will
-      # not start, at ArgoCD sync time, with an error about signatures that
-      # points at the cluster rather than at the pipeline. Failing here instead
-      # turns a confusing production symptom into an obvious build failure.
-      #
-      # The identity is reconstructed from GitHub context rather than pasted, so
-      # this check cannot drift from reality. It CAN drift from the Kyverno
-      # policy, which is why the same string is a Terraform output.
-      ####################################################################
+      # Check our own work, so mistakes show up here and not in the cluster.
       - name: Verify the signature and attestations we just made
         env:
           IMAGE_REF: ${{ steps.meta.outputs.image }}@${{ steps.build.outputs.digest }}
@@ -544,58 +286,7 @@ jobs:
             echo "Deployed by digest. The tag is for humans and is referenced by nothing."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  ##########################################################################
-  # JOB 3: deploy
-  #
-  # Records the digest in Git by OPENING A PULL REQUEST. It does not push to
-  # main, and it cannot: main is protected.
-  #
-  # WHY THIS JOB LOOKS THE WAY IT DOES.
-  #
-  # The first version pushed straight to main. That worked until branch
-  # protection was turned on, at which point every run failed with GH013,
-  # "Changes must be made through a pull request". The gap this closed was the
-  # largest one chapter 3 listed: the gate proves an image came from this
-  # pipeline, and the pipeline builds whatever is on main, so requiring review
-  # before merge is what makes "from this repository" mean anything.
-  #
-  # There were two ways to make the pipeline work again. One was to exempt it
-  # from the rule, by adding the Actions bot to the ruleset bypass list or by
-  # pointing ArgoCD at an unprotected branch. The other was to make it follow
-  # the rule, like a human. This is the second. The reasoning, and why the first
-  # two were rejected, is docs/decisions.md.
-  #
-  # NOTE WHAT IS STILL ABSENT. No kubectl, no kubeconfig, no cluster endpoint,
-  # no inbound path to any cluster. Chapter 2's argument holds in full: the
-  # pipeline does not deploy, it proposes a commit, and the cluster pulls. See
-  # docs/security.md.
-  #
-  # What HAS changed is the strength of the concession in chapter 2's rebuttal
-  # 4. That said the pipeline still needs Git write access to bump image tags,
-  # and consoled itself that Git write is auditable and constrainable with
-  # branch protection. It is now actually constrained: this job can create a
-  # branch and open a pull request, and it cannot merge one.
-  #
-  # THE TOKEN PROBLEM, WHICH IS THE NON OBVIOUS PART, AND THE MANUAL STEP.
-  #
-  # GitHub deliberately does not trigger workflows from events caused by
-  # GITHUB_TOKEN, to stop workflows recursing. That is the same behaviour this
-  # file relies on as a loop guard at the top. It also means a pull request
-  # opened with GITHUB_TOKEN never triggers the gate, so the required check sits
-  # at "Expected, waiting" and the pull request cannot be merged as it stands.
-  #
-  # THE FIX IS TWO CLICKS, NOT A CREDENTIAL. Closing and reopening the pull
-  # request produces a `reopened` event attributed to a person rather than to
-  # the token, the gate runs, and the pull request becomes mergeable. The last
-  # step of this job prints that instruction with the URL.
-  #
-  # The alternative was a GitHub App, whose installation token does trigger
-  # workflows, at the cost of storing its private key as a repository secret.
-  # That is what a team deploying many times a day should do. At one deploy every
-  # few days it is a poor trade: a permanent stored credential to save two
-  # clicks, in a project whose entire argument is that stored credentials are the
-  # thing to design away. See docs/decisions.md.
-  ##########################################################################
+  # Job 3: open a pull request with the new digest
   deploy:
     name: Propose the digest as a pull request
     needs: build
@@ -603,9 +294,7 @@ jobs:
     timeout-minutes: 10
 
     permissions:
-      # Enough to push a deploy/* branch and open a pull request against main.
-      # Deliberately NOT enough to merge one, and there is no id-token, so this
-      # job cannot reach AWS at all.
+      # Can push a branch and open a pull request, but cannot merge it.
       contents: write
       pull-requests: write
 
@@ -614,12 +303,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: main
-          # Needed so the deploy branch can be rebased onto a main that moved
-          # while this run was building.
+          # Full history is needed to update the branch.
           fetch-depth: 0
-          # The default GITHUB_TOKEN, which is what the later git push
-          # authenticates with. It expires when the run ends and exists nowhere
-          # else.
+          # Needed by the git push below.
           persist-credentials: true
 
       - name: Rewrite the deployment to the new digest
@@ -635,14 +321,7 @@ jobs:
           manifest=platform/manifests/demo-app/deployment.yaml
           ref="${IMAGE}@${DIGEST}"
 
-          # Three fields, and all three matter.
-          #
-          #   image        what the kubelet pulls. A digest, so it pulls exactly
-          #                the bytes that were signed and verified.
-          #   IMAGE_REF    reported at /version.
-          #   IMAGE_DIGEST reported at /version. Chapter 2 shipped this endpoint
-          #                already reporting "unset", with a comment saying
-          #                chapter 3 would fill it in. This is that line.
+          # The image to run, and the two values the app shows at /version.
           yq -i "
             (.spec.template.spec.containers[] | select(.name == \"demo-app\") | .image) = \"${ref}\" |
             (.spec.template.spec.containers[] | select(.name == \"demo-app\") | .env[] | select(.name == \"IMAGE_REF\")    | .value) = \"${ref}\" |
@@ -653,15 +332,13 @@ jobs:
           yq '.spec.template.spec.containers[0].image' "$manifest"
           echo "::endgroup::"
 
-          # A tag reference here would silently undo the entire chapter.
+          # Stop if the image is not referenced by digest.
           grep -q "@sha256:" "$manifest" || {
             echo "deployment.yaml does not reference an image by digest. Refusing to commit."
             exit 1
           }
 
-          # THE CLEAN NO-OP. Unchanged behaviour from the push based version:
-          # a rebuild that resolves to the digest already deployed is success,
-          # not failure, and must not open an empty pull request.
+          # Nothing changed, so there is nothing to deploy.
           if git diff --quiet -- platform/manifests/; then
             echo "Digest unchanged. Nothing to propose."
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -669,17 +346,7 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      ####################################################################
-      # Reuse an open deploy pull request rather than stacking a second one.
-      #
-      # Matching is on the head branch prefix rather than on a label, because a
-      # label would have to be created first and that needs a wider permission
-      # than this job otherwise wants.
-      #
-      # Reusing means the deploy branch always holds exactly ONE commit on top
-      # of current main, carrying the current digest. Superseding a digest that
-      # was never merged is the normal case: builds are faster than reviews.
-      ####################################################################
+      # Reuse the open deploy pull request, if there is one.
       - name: Find an open deploy pull request
         id: find
         if: steps.rewrite.outputs.changed == 'true'
@@ -719,10 +386,6 @@ jobs:
 
           git switch --create "$BRANCH"
 
-          # The body is built with printf rather than a heredoc, because a
-          # heredoc inside an indented YAML block needs its terminator at column
-          # zero and is a reliable way to produce a shell error that reads like a
-          # YAML error.
           body=$(printf '%s\n' \
             "image:  ${IMAGE}@${DIGEST}" \
             "source: ${GITHUB_SHA}" \
@@ -735,30 +398,11 @@ jobs:
           git add platform/manifests/demo-app/deployment.yaml
           git commit --message "deploy: demo-app ${TAG}" --message "${body}"
 
-          # Give --force-with-lease something to compare against when the branch
-          # already exists remotely. Without a remote-tracking ref it refuses
-          # with "stale info", which the classifier below treats as a race.
+          # Fetch the branch, so the push below can be compared with it.
           git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null || true
 
-          ##############################################################
-          # PUSH, WITH FAILURES CLASSIFIED RATHER THAN COUNTED.
-          #
-          # The previous version retried three times on ANY failure and
-          # rebased between attempts. That is right for exactly one cause,
-          # a concurrent merge, and wrong for every other. When branch
-          # protection started refusing the push, it produced three
-          # identical GH013 errors and a closing line about rebasing, which
-          # actively pointed the reader away from the cause.
-          #
-          # A rule violation is a statement about what you are allowed to
-          # do. It does not become true on the third attempt, and rebasing
-          # cannot make it true. Retrying it wastes time and, worse, buries
-          # the one useful line of output under two copies of itself.
-          #
-          # So: races are retried, refusals fail immediately with an
-          # explanation, and anything unrecognised fails immediately rather
-          # than being retried hopefully.
-          ##############################################################
+          # Try again only if someone else pushed at the same time. Any other
+          # error stops the job.
           attempt=1
           max_attempts=3
 
@@ -889,20 +533,7 @@ jobs:
           fi
           echo "url=${url}" >> "$GITHUB_OUTPUT"
 
-      ####################################################################
-      # THE MANUAL STEP. This is the normal path, not a degraded one.
-      #
-      # GitHub does not trigger workflows from events caused by GITHUB_TOKEN,
-      # so the gate has not started on the pull request just opened and will
-      # not start on its own. Reopening it produces an event attributed to a
-      # person, which does trigger it.
-      #
-      # This job could have avoided the manual step by opening the pull request
-      # as a GitHub App, at the cost of storing the App's private key as a
-      # repository secret. That trade was declined: see docs/decisions.md.
-      # So the instruction is printed clearly, with the URL, every
-      # time, rather than being something to remember.
-      ####################################################################
+      # GitHub holds the checks on this pull request until a person starts them.
       - name: What to do next
         if: steps.rewrite.outputs.changed == 'true'
         env:

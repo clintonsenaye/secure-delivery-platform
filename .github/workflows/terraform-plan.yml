@@ -1,41 +1,9 @@
 ---
-##############################################################################
-# terraform-plan
+# Checks the Terraform code and previews its changes on every pull request. It
+# never applies anything.
 #
-# Runs the same quality gates `make lint` runs locally, plus a real
-# `terraform plan` against the PLAN ONLY prod environment, on every pull
-# request.
-#
-# WHY THIS FILE EXISTS.
-#
-# docs/decisions.md argues that prod is worth keeping even though
-# it is never applied, because a plan type checks the whole configuration,
-# resolves every module input and output, and catches real errors against a real
-# AWS account. That argument only holds if the plan actually runs. Until this
-# workflow existed, prod was a directory somebody had to remember to plan by
-# hand, which is another way of saying it was dead code with a good excuse.
-#
-# This turns it into a continuously verified specification.
-#
-# THE ROLE THIS ASSUMES IS NOT THE ROLE THE BUILD USES.
-#
-# It is a second, read only role created by the same Terraform module. That
-# separation is the point. A pull request can be opened by anyone, including from
-# a fork by somebody with no write access to this repository, and a pull request
-# run receives the OIDC subject claim `repo:OWNER@ID/NAME@ID:pull_request`, whose
-# suffix is `pull_request` rather than a ref. The build
-# role's trust policy does not accept that claim, so an untrusted pull request
-# cannot obtain credentials that can push an image. It can only look.
-#
-# The read only role also cannot acquire the S3 state lock, because acquiring the
-# lock means writing a .tflock object. Hence -lock=false below.
-#
-# CONFIGURATION
-#
-#   Repository variable AWS_PLAN_ROLE_ARN   from `make ci-config`
-#   Repository variable TF_STATE_BUCKET     from `make ci-config`
-#   Repository variable AWS_REGION          optional, defaults to eu-west-2
-##############################################################################
+# Needs three repository variables: AWS_PLAN_ROLE_ARN, TF_STATE_BUCKET and
+# AWS_REGION (optional). `make ci-config` prints them.
 
 name: terraform-plan
 
@@ -60,14 +28,11 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || 'eu-west-2' }}
   TF_IN_AUTOMATION: 'true'
-  # Terraform prints a slightly different, quieter output when it knows it is
-  # not attached to a terminal, and never prompts.
+  # Never ask for input.
   TF_INPUT: '0'
 
 jobs:
-  ##########################################################################
-  # Static checks. No credential of any kind. Runs even on forks.
-  ##########################################################################
+  # Checks that need no cloud access
   static:
     name: Format, validate and scan
     runs-on: ubuntu-latest
@@ -84,9 +49,7 @@ jobs:
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
         with:
           terraform_version: '1.14.4'
-          # The wrapper intercepts stdout to expose it as a step output. It also
-          # mangles multi line plan output, and this workflow does not need the
-          # outputs, so it is off.
+          # Off, because it changes how plan output is printed.
           terraform_wrapper: false
 
       - name: terraform fmt
@@ -98,8 +61,7 @@ jobs:
           for d in terraform/modules/* terraform/environments/* terraform/bootstrap; do
             [ -f "$d/versions.tf" ] || continue
             echo "==> $d"
-            # -backend=false so validate needs no credential and no state. This
-            # job deliberately holds neither.
+            # Validate without connecting to the stored state.
             terraform -chdir="$d" init -backend=false -input=false > /dev/null
             terraform -chdir="$d" validate
           done
@@ -115,9 +77,8 @@ jobs:
           set -euo pipefail
           # Fixed version, so a new Checkov release cannot break the build.
           pipx install checkov==3.3.16 >/dev/null 2>&1 || pip install --quiet checkov==3.3.16
-          # Suppressions live inline as #checkov:skip comments carrying a written
-          # reason, so a suppression is a documented argument rather than a
-          # silent exclusion. See docs/security.md.
+          # Accepted findings are marked in the code with checkov:skip and a
+          # reason.
           checkov --directory terraform/ \
                   --framework terraform \
                   --quiet --compact \
@@ -132,13 +93,8 @@ jobs:
           exit-code: '1'
           trivyignores: .trivyignore.yaml
 
-  ##########################################################################
-  # The real plan, against a real AWS account, with a read only role.
-  #
-  # Skipped on pull requests from forks, because a fork's run cannot access
-  # repository variables and would fail on an empty role ARN. The static job
-  # above still runs, so a fork gets meaningful feedback.
-  ##########################################################################
+  # Preview the changes using a read-only AWS role. Skipped for forks, because
+  # they cannot read our repository variables.
   plan:
     name: Plan ${{ matrix.env }}
     needs: static
@@ -149,11 +105,11 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      # To write the plan summary onto the pull request.
+      # Lets the job post the plan on the pull request.
       pull-requests: write
 
     strategy:
-      # One environment failing should not hide the result for the others.
+      # If one environment fails, still check the others.
       fail-fast: false
       matrix:
         env: [ci, dev, prod]
@@ -180,10 +136,7 @@ jobs:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
           set -euo pipefail
-          # backend.hcl is gitignored, because the bucket name embeds the AWS
-          # account ID. The values are supplied here from a repository variable
-          # instead, which is the same partial backend pattern the Makefile uses
-          # locally.
+          # The bucket name is not in Git, so it is passed in here.
           terraform -chdir="terraform/environments/${{ matrix.env }}" init \
             -input=false \
             -backend-config="bucket=${TF_STATE_BUCKET}" \
@@ -194,52 +147,23 @@ jobs:
       - name: terraform plan
         id: plan
         env:
-          # Required variables that have no default anywhere in this repository.
-          #
-          # public_access_cidrs is documentation range TEST-NET-3, not a real
-          # address. A plan is a type and shape check; the value only has to be a
-          # syntactically valid CIDR that is not 0.0.0.0/0, which the variable's
-          # validation rule rejects outright. Using a placeholder here is
-          # deliberate, so a CI log never publishes a home IP address.
+          # Example values. They only need to be valid.
           TF_VAR_owner: github-actions
           TF_VAR_public_access_cidrs: '["203.0.113.10/32"]'
 
-          # The ci environment's immutable identifier variables, taken from the
-          # GitHub context rather than from a repository variable or a hardcoded
-          # placeholder.
-          #
-          # This is deliberate and it is the neatest part of this workflow. These
-          # are the same numbers GitHub puts in the OIDC subject claim it just
-          # used to obtain the credentials this job is running with. So the plan
-          # is not checking the trust policy against a value somebody typed into
-          # a settings page months ago; it is checking it against the identity
-          # GitHub is asserting right now.
-          #
-          # If somebody edits github_owner_id or github_repository_id in
-          # terraform.tfvars to a wrong value, this plan shows a diff on the
-          # trust policy on the next pull request. A placeholder would have shown
-          # that diff permanently and taught everyone to ignore it.
+          # The real ID numbers of this repository and its owner, from GitHub.
           TF_VAR_github_owner_id: ${{ github.repository_owner_id }}
           TF_VAR_github_repository_id: ${{ github.repository_id }}
         run: |
           set -euo pipefail
-          # Fail loudly rather than planning against an empty identity. An empty
-          # string would produce a trust policy matching `repo:owner@/name@:...`,
-          # which nothing can ever assume, and a plan diff that looks like
-          # somebody deliberately locked the role.
+          # Stop if either ID is missing.
           if [ "${{ matrix.env }}" = "ci" ]; then
             : "${TF_VAR_github_owner_id:?github.repository_owner_id was empty}"
             : "${TF_VAR_github_repository_id:?github.repository_id was empty}"
           fi
 
-          # -lock=false because the role assumed above is genuinely read only and
-          # cannot write the .tflock object. A plan does not mutate state, so the
-          # only risk forgone is reading a state file mid write, which produces a
-          # confusing plan rather than a corrupt one. A read only role that can
-          # still write a lock file is not a read only role.
-          #
-          # -detailed-exitcode: 0 no changes, 1 error, 2 changes present. Changes
-          # are expected and are not a failure, so only 1 fails the step.
+          # The role is read-only, so it cannot take the state lock. Exit code 2
+          # means "changes found", which is not an error.
           set +e
           terraform -chdir="terraform/environments/${{ matrix.env }}" plan \
             -input=false -lock=false -no-color -detailed-exitcode \
@@ -268,8 +192,7 @@ jobs:
             echo '<details><summary>Plan output</summary>'
             echo
             echo '```terraform'
-            # Trimmed, because a full EKS plan is thousands of lines and a pull
-            # request comment has a size limit.
+            # Shortened, because GitHub limits the size of a comment.
             tail -c 60000 plan.txt
             echo '```'
             echo

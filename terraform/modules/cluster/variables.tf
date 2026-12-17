@@ -82,9 +82,7 @@ variable "cluster_admin_principal_arns" {
   default     = []
 }
 
-##############################################################################
-# Node group sizing. Every one of these moves the bill.
-##############################################################################
+# Server sizes. These change the cost.
 
 variable "node_instance_types" {
   description = "Instance types for the managed node group. Listing several improves spot availability."

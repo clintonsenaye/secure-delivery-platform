@@ -10,19 +10,14 @@ terraform.rc
 tfplan
 *.tfplan
 
-# The bootstrap root module deliberately uses LOCAL state, because it creates the
-# very S3 bucket that every other root module stores its state in. That state file
-# is never committed. See docs/setup.md for how to recover it, and why
-# this is safe: the bootstrap is fully reproducible from code, and if the state
-# file is lost the two resources can be re-imported in about a minute.
+# Local state for bootstrap. See docs/setup.md if it is lost.
 terraform/bootstrap/terraform.tfstate
 terraform/bootstrap/terraform.tfstate.backup
 
-# NOTE: .terraform.lock.hcl is deliberately NOT ignored. The provider dependency
-# lock file must be committed so every machine and every CI run resolves the exact
-# same provider versions and checksums. Ignoring it is a common mistake.
+# Note: .terraform.lock.hcl is NOT ignored. It keeps provider versions the same
+# for everyone.
 
-# Real variable values and backend config. Only the .example files are committed.
+# Real values stay on your machine. Only the .example files are shared.
 *.tfvars
 !*.tfvars.example
 *.auto.tfvars
@@ -38,7 +33,7 @@ ansible/inventory/hosts.ini
 results_*.json
 report_*.json
 
-# Local editor and OS noise
+# Editor and system files
 .idea/
 .vscode/
 *.swp

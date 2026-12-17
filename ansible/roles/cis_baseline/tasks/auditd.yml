@@ -1,10 +1,5 @@
 ---
-# auditd.
-#
-# The kernel audit subsystem records syscall level events. This is the layer that
-# answers "who changed /etc/sudoers and when", and it is the reason a compromised
-# host still produces evidence. It is also the section most likely to be skipped
-# in a real environment, which is why it is worth having here.
+# Records important system events, such as who changed a file and when.
 
 - name: Install auditd and its rule tooling
   ansible.builtin.apt:
@@ -23,8 +18,6 @@
     validate: /bin/true
   notify: Restart auditd
 
-# Rules live in a numbered drop in file under rules.d. augenrules compiles every
-# file in that directory into the loaded rule set at boot, in filename order.
 - name: Deploy CIS audit rules
   ansible.builtin.template:
     src: cis.rules.j2
@@ -41,8 +34,7 @@
     - cis_audit_rules.changed
     - not ansible_check_mode
   changed_when: true
-  # A rule referring to a syscall the kernel does not have returns non-zero but
-  # still loads everything else. Failing the play on that is not useful.
+  # Some kernels do not know every rule, which is not an error.
   failed_when: false
 
 - name: Ensure auditd is enabled and running
@@ -52,9 +44,7 @@
     enabled: true
     use: service
 
-# Records what the kernel did before auditd itself started. Without this, the gap
-# between kernel handover and auditd launch is unaudited, which is exactly the
-# window an attacker with boot access would use.
+# Also record events from before auditd starts.
 - name: Enable auditing for processes that start before auditd
   ansible.builtin.replace:
     path: /etc/default/grub

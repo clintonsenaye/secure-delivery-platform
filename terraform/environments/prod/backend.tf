@@ -1,6 +1,5 @@
 terraform {
-  # Same partial backend pattern as dev, different key. Both environments share
-  # one bucket and are separated by object key prefix, not by bucket.
+  # Same bucket as dev, different folder.
   backend "s3" {
     key          = "env/prod/terraform.tfstate"
     use_lockfile = true

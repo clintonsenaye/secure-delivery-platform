@@ -1,12 +1,4 @@
-##############################################################################
-# These outputs are the handover from Terraform to everything else in chapter 3.
-#
-# After `make apply ENV=ci`, run `make ci-config` to have the Makefile print the
-# GitHub repository variables and the Kyverno policy values in a form you can
-# paste, so none of these strings has to be retyped. A typo in the workflow
-# identity produces a verification failure that looks exactly like a signing
-# failure, which is an unpleasant hour.
-##############################################################################
+# `make ci-config` prints these values, ready to copy into GitHub.
 
 output "aws_region" {
   description = "Region these resources live in."

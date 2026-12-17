@@ -1,9 +1,7 @@
 provider "aws" {
   region = var.aws_region
 
-  # Every resource created by this provider is tagged automatically, with no need
-  # to remember a tags block on each resource. See docs/decisions.md for why
-  # cost allocation tags are worth the effort.
+  # Add these tags to everything, so costs are easy to track.
   default_tags {
     tags = {
       Project     = var.project_name

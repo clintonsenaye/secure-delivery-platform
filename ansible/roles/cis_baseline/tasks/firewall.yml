@@ -1,19 +1,12 @@
 ---
-# UFW firewall.
-#
-# ORDER IS THE WHOLE POINT OF THIS FILE.
-#
-# Setting a default deny policy and enabling UFW before an allow rule exists for
-# SSH will drop your own connection, and on a cloud VM with no console that means
-# the host is gone. So: install, allow SSH, allow everything else, and only then
-# enable. Every task below is sequenced around that.
+# The order matters. Allow SSH before turning the firewall on, or you will be
+# locked out.
 
 - name: Ensure ufw is installed
   ansible.builtin.apt:
     name: ufw
     state: present
 
-# FIRST. Before any default policy is set and before ufw is enabled.
 - name: Allow SSH before anything else
   community.general.ufw:
     rule: allow
@@ -31,9 +24,7 @@
   loop_control:
     label: "{{ item.port }}/{{ item.proto | default('tcp') }}"
 
-# Loopback traffic must be explicitly permitted. A default deny policy without
-# these rules breaks any process that talks to itself over 127.0.0.1, which is
-# most of them.
+# Programs on the same machine need to talk to each other.
 - name: Allow loopback in
   community.general.ufw:
     rule: allow
@@ -46,8 +37,7 @@
     direction: out
     interface: lo
 
-# Blocks a classic spoofing trick: a packet arriving on a real interface claiming
-# to come from 127.0.0.0/8.
+# Block outside traffic that pretends to be local.
 - name: Deny spoofed loopback traffic from other interfaces
   community.general.ufw:
     rule: deny
@@ -59,7 +49,6 @@
     direction: outgoing
     policy: "{{ cis_ufw_default_outgoing }}"
 
-# Only now, with SSH already allowed above.
 - name: Set default incoming policy to deny
   community.general.ufw:
     direction: incoming
@@ -79,8 +68,7 @@
     enabled: true
     state: started
 
-# Belt and braces. Confirms SSH really is reachable through the rule set before
-# the play moves on, rather than discovering it on the next connection attempt.
+# Check that SSH is allowed before going further.
 - name: Verify the SSH port is permitted in the active rule set
   ansible.builtin.command: ufw status
   register: cis_ufw_status

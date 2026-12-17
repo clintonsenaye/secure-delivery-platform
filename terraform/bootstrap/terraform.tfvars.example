@@ -1,4 +1,4 @@
-# Copy to terraform.tfvars and edit. terraform.tfvars is gitignored.
+# Copy to terraform.tfvars and edit. Your copy stays out of Git.
 
 aws_region   = "eu-west-2"
 project_name = "secure-delivery"
